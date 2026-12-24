@@ -5,3 +5,4 @@
 .grade { font-weight: 400; font-size: 28rpx; color: var(--ink-2); margin-left: 16rpx; }
 .add { color: var(--red); font-weight: 600; }
 .link { margin-top: 40rpx; }
+.retry { flex: none; font-size: 30rpx; font-weight: 600; text-decoration: underline; text-underline-offset: 6rpx; }

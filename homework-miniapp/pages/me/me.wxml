@@ -1,9 +1,10 @@
 <view class="wrap">
   <view class="h2 h">孩子</view>
   <view class="sheet">
-    <view wx:for="{{kids}}" wx:key="id" class="li" data-id="{{item.id}}" bindtap="edit" hover-class="press"><view class="grow"><view class="name one">{{item.name}}<text class="grade">{{item.gradeName}}</text></view><view class="sub">批过 {{item.homeworks}} 次 · 错题 {{item.mistakes}} 道</view></view><view class="chev"></view></view>
+    <view wx:for="{{kids}}" wx:key="id" class="li" data-id="{{item.id}}" bindtap="edit" hover-class="press"><view class="grow"><view class="name one">{{item.name}}<text class="grade">{{item.gradeName}}</text></view><view class="sub">批过 {{item.homeworks}} 次{{item.mistakes ? ' · 没弄懂 ' + item.mistakes + ' 道' : ''}}{{item.mastered ? ' · 弄懂 ' + item.mastered + ' 道' : ''}}</view></view><view class="chev"></view></view>
     <view wx:if="{{ready && kids.length < 5}}" class="li" bindtap="edit" hover-class="press"><view class="grow add">添加孩子</view></view>
-    <view wx:if="{{!ready}}" class="li"><view class="sub">{{error || '正在加载'}}</view></view>
+    <view wx:if="{{!ready && !error}}" class="li"><view class="skeleton" style="height: 44rpx; width: 50%"></view></view>
+    <view wx:if="{{!ready && error}}" class="li" bindtap="load" hover-class="press" aria-role="button"><view class="grow sub">{{error}}</view><text class="retry">再试一次</text></view>
   </view>
   <view class="h2 h">服务</view>
   <view class="sheet">

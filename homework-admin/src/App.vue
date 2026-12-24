@@ -16,6 +16,7 @@ const facts = computed(() => data.value ? [
   { k: '失败率', v: rate(data.value.pages.failed, data.value.pages.total), s: `${data.value.pages.failed} 页没批成` },
   { k: '家长改判率', v: rate(data.value.items.fixed, data.value.items.total), s: `${data.value.items.total} 处里改了 ${data.value.items.fixed} 处` },
   { k: '拿不准', v: rate(data.value.items.unsure, data.value.items.total), s: `判错 ${data.value.items.wrong} 处` },
+  { k: '错题弄懂率', v: rate(data.value.mistakes.mastered, data.value.mistakes.total), s: `${data.value.mistakes.total} 道里弄懂 ${data.value.mistakes.mastered} 道；练习做对 ${data.value.practices.passed}、没做对 ${data.value.practices.missed}` },
   { k: '使用人数', v: data.value.activeUsers, s: `累计 ${data.value.users} 人` },
 ] : []);
 

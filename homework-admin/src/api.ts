@@ -15,7 +15,7 @@ export async function call<T>(method: string, path: string, body?: unknown, form
 export async function login(password: string) { csrf = ''; await call('POST', '/auth/login', { username: 'admin', password }, true); csrf = ''; }
 export async function logout() { await call('POST', '/auth/logout'); csrf = ''; }
 export interface Overview {
-  users: number; activeUsers: number; openFeedback: number;
+  users: number; activeUsers: number; mistakes: { total: number; mastered: number }; practices: { total: number; passed: number; missed: number }; openFeedback: number;
   pages: { total: number; done: number; failed: number; running: number };
   items: { total: number; wrong: number; unsure: number; fixed: number };
   daily: { day: string; pages: number; users: number; failed: number }[];

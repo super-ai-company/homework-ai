@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +24,10 @@ public class Homeworks {
     public static final int MAX_PAGES = 6;
     private static final int MAX_CHILDREN = 5;
     private static final int DAILY_EXTRAS = 60;
+    private static final int MAX_LIST = 200;
+    private static final double PAPER_RATIO = 0.26;
+    /** 这处已经弄懂：错题划掉了，或没写的补好了。i 是 hw_item，k 是左连的 hw_mistake */
+    static final String DONE = "((i.verdict='wrong' AND COALESCE(k.mastered,0)=1) OR (i.verdict='blank' AND i.settled=1))";
     private final Db db;
     private final Images images;
     private final Grader grader;
@@ -42,9 +48,40 @@ public class Homeworks {
         var u = db.one("SELECT pages FROM hw_usage WHERE user_id=? AND day=?", uid, LocalDate.now().toString());
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("children", db.list("SELECT c.id,c.name,c.grade,(SELECT COUNT(*) FROM hw_homework h WHERE h.child_id=c.id AND h.submitted=1) homeworks,"
-                + "(SELECT COUNT(*) FROM hw_mistake k WHERE k.child_id=c.id AND k.mastered=0) mistakes FROM hw_child c WHERE c.user_id=? ORDER BY c.id", uid));
+                + "(SELECT COUNT(*) FROM hw_mistake k WHERE k.child_id=c.id AND k.mastered=0) mistakes,(SELECT COUNT(*) FROM hw_mistake k WHERE k.child_id=c.id AND k.mastered=1) mastered FROM hw_child c WHERE c.user_id=? ORDER BY c.id", uid));
         m.put("dailyPages", props.dailyPages);
         m.put("usedPages", u == null ? 0 : Db.i(u.get("pages")));
+        return m;
+    }
+
+    /** 首页一次取齐：我、最近批改、一道还没弄懂的题。childId 失效时换成第一个孩子。 */
+    public Map<String, Object> home(long uid, long childId, int limit, int skip) {
+        var me = me(uid);
+        List<Long> kids = ((List<?>) me.get("children")).stream().map(c -> Db.num(((Map<?, ?>) c).get("id"))).toList();
+        long c = kids.contains(childId) || kids.isEmpty() ? (kids.isEmpty() ? 0 : childId) : kids.get(0);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("me", me);
+        m.put("childId", c);
+        m.put("homeworks", c == 0 ? List.of() : list(uid, c, 0, limit));
+        m.put("pick", c == 0 ? Map.of("open", 0, "mastered", 0) : pick(uid, c, skip));
+        return m;
+    }
+
+    /** 首页那张纸：一道还没弄懂的题。每天从不同的一道开始，点「换一道」往后挪；queue 是接着往下看的顺序。 */
+    public Map<String, Object> pick(long uid, long childId, int skip) {
+        child(uid, childId);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("open", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=0", childId));
+        m.put("mastered", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=1", childId));
+        List<Object> ids = new ArrayList<>(db.list("SELECT item_id FROM hw_mistake WHERE child_id=? AND mastered=0 ORDER BY id LIMIT 500", childId).stream().map(r -> r.get("itemId")).toList());
+        if (ids.isEmpty()) return m;
+        Collections.rotate(ids, -Math.floorMod(LocalDate.now().toEpochDay() + skip, ids.size()));
+        var r = db.one("SELECT i.id,k.subject,k.knowledge,k.created_at,i.kind,i.stem,i.student,i.answer,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height "
+                + "FROM hw_item i JOIN hw_mistake k ON k.item_id=i.id JOIN hw_page p ON p.id=i.page_id WHERE i.id=?", ids.get(0));
+        if (r == null) return m;
+        images.putStrip(r, PAPER_RATIO);
+        m.put("item", r);
+        m.put("queue", ids.subList(0, Math.min(50, ids.size())));
         return m;
     }
 
@@ -125,33 +162,46 @@ public class Homeworks {
     }
     private ApiException quota() { return new ApiException(429, "QUOTA", "今天已经批改 " + props.dailyPages + " 页，明天再来吧"); }
 
-    public List<Map<String, Object>> list(long uid, long childId, long before) {
+    public List<Map<String, Object>> list(long uid, long childId, long before, int limit) {
         var rows = db.list("SELECT h.id,h.title,h.created_at,"
                 + "GROUP_CONCAT(DISTINCT NULLIF(NULLIF(p.subject,'其他'),'') ORDER BY p.page_no SEPARATOR '、') subject,"
                 + "COUNT(DISTINCT p.id) pages,"
                 + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.status='failed') failed, SUM(p.review IS NOT NULL) essays, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
-                + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT 20",
-                uid, childId, before <= 0 ? Long.MAX_VALUE : before);
+                + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT ?",
+                uid, childId, before <= 0 ? Long.MAX_VALUE : before, rows(limit));
+        var counts = counts(rows.stream().map(r -> r.get("id")).toList());
         for (var r : rows) {
-            r.put("counts", counts(Db.num(r.get("id"))));
+            r.put("counts", counts.get(Db.num(r.get("id"))));
             r.put("image", images.thumbUrl(Db.s(r.remove("imageKey"))));
         }
         return rows;
     }
 
-    private Map<String, Object> counts(long hid) {
-        Map<String, Object> m = new LinkedHashMap<>(Map.of("correct", 0L, "wrong", 0L, "blank", 0L, "unsure", 0L));
-        db.list("SELECT verdict,COUNT(*) n FROM hw_item WHERE homework_id=? GROUP BY verdict", hid).forEach(r -> m.put(Db.s(r.get("verdict")), r.get("n")));
-        return m;
+    private static int rows(int limit) { return Math.max(1, Math.min(MAX_LIST, limit)); }
+
+    /** 每次作业各判定有几处；done 是其中已经弄懂或补好的。 */
+    private Map<Long, Map<String, Object>> counts(List<Object> ids) {
+        Map<Long, Map<String, Object>> all = new HashMap<>();
+        for (Object id : ids) all.put(Db.num(id), new LinkedHashMap<>(Map.of("correct", 0L, "wrong", 0L, "blank", 0L, "unsure", 0L, "done", 0L)));
+        if (ids.isEmpty()) return all;
+        for (var r : db.list("SELECT i.homework_id,i.verdict,COUNT(*) n,SUM(" + DONE + ") done FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.homework_id IN ("
+                + String.join(",", Collections.nCopies(ids.size(), "?")) + ") GROUP BY i.homework_id,i.verdict", ids.toArray())) {
+            var m = all.get(Db.num(r.get("homeworkId")));
+            m.put(Db.s(r.get("verdict")), r.get("n"));
+            m.put("done", Db.num(m.get("done")) + Db.num(r.get("done")));
+        }
+        return all;
     }
 
     public Map<String, Object> get(long uid, long hid) {
         var h = homework(uid, hid);
         Map<String, Object> m = new LinkedHashMap<>();
         for (String k : List.of("id", "childId", "grade", "title", "createdAt")) m.put(k, h.get(k));
-        m.put("counts", counts(hid));
+        m.put("counts", counts(List.of(hid)).get(hid));
         var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code,review FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
-        var items = db.list("SELECT id,page_id,kind,seq,no,stem,student,answer,verdict,x0,y0,x1,y1,note,cause,hint,knowledge,user_fixed FROM hw_item WHERE homework_id=? ORDER BY page_id,seq", hid);
+        var items = db.list("SELECT i.id,i.page_id,i.kind,i.seq,i.no,i.stem,i.student,i.answer,i.verdict,i.x0,i.y0,i.x1,i.y1,i.note,i.cause,i.hint,i.knowledge,i.user_fixed," + DONE + " done "
+                + "FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.homework_id=? ORDER BY i.page_id,i.seq", hid);
+        items.forEach(i -> i.put("done", Db.b(i.get("done"))));
         for (var p : pages) {
             p.put("image", images.url(Db.s(p.remove("imageKey"))));
             p.put("review", review(p.get("review")));
@@ -202,8 +252,13 @@ public class Homeworks {
         r.remove("userId");
         var k = db.one("SELECT id,mastered FROM hw_mistake WHERE item_id=?", id);
         r.put("mistakeId", k == null ? null : k.get("id"));
-        r.put("mastered", k != null && Db.b(k.get("mastered")));
-        r.put("practices", db.list("SELECT id,stem,answer,steps FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().peek(p -> p.put("steps", steps(p.get("steps")))).toList());
+        r.put("done", switch (Db.s(r.get("verdict"))) {
+            case "wrong" -> k != null && Db.b(k.get("mastered"));
+            case "blank" -> Db.b(r.get("settled"));
+            default -> false;
+        });
+        r.remove("settled");
+        r.put("practices", db.list("SELECT id,stem,answer,steps,result FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().peek(p -> p.put("steps", steps(p.get("steps")))).toList());
         return hideBlankAnswer(r);
     }
 
@@ -330,6 +385,20 @@ public class Homeworks {
         }
     }
 
+    /** 练完自己说：做对了就把原题划掉，没做对就留在错题本里。 */
+    @Transactional
+    public Map<String, Object> practiced(long uid, long pid, boolean right) {
+        var p = db.must("练习题", "SELECT item_id FROM hw_practice WHERE id=? AND user_id=?", pid, uid);
+        db.update("UPDATE hw_practice SET result=? WHERE id=?", right ? 1 : 0, pid);
+        db.update("UPDATE hw_mistake SET mastered=?,mastered_at=IF(?,NOW(),NULL) WHERE item_id=? AND user_id=?", right, right, p.get("itemId"), uid);
+        return Map.of("done", right);
+    }
+
+    /** 没写的题，孩子在纸上补好了、没有重拍。 */
+    public void settle(long uid, long id, boolean done) {
+        if (db.update("UPDATE hw_item SET settled=? WHERE id=? AND user_id=? AND verdict='blank'", done, id, uid) == 0) throw ApiException.notFound("题目不存在");
+    }
+
     private void useExtra(long uid) {
         String day = LocalDate.now().toString();
         db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE extras=extras", uid, day);
@@ -340,14 +409,15 @@ public class Homeworks {
 
     // ------------------------------------------------------------ 错题本
 
-    public Map<String, Object> mistakes(long uid, long childId, String subject, String knowledge, boolean mastered, long before) {
+    public Map<String, Object> mistakes(long uid, long childId, String subject, String knowledge, boolean mastered, long before, int limit) {
         child(uid, childId);
         List<Object> a = new ArrayList<>(List.of(uid, childId, mastered, before <= 0 ? Long.MAX_VALUE : before));
         String where = "";
         if (subject != null && !subject.isBlank()) { where += " AND k.subject=?"; a.add(subject); }
         if (knowledge != null && !knowledge.isBlank()) { where += " AND k.knowledge=?"; a.add(knowledge); }
+        a.add(rows(limit));
         var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.kind,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height "
-                + "FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id WHERE k.user_id=? AND k.child_id=? AND k.mastered=? AND k.id<?" + where + " ORDER BY k.id DESC LIMIT 20", a.toArray());
+                + "FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id WHERE k.user_id=? AND k.child_id=? AND k.mastered=? AND k.id<?" + where + " ORDER BY k.id DESC LIMIT ?", a.toArray());
         rows.forEach(images::putStrip);
         String sub = subject == null ? "" : subject.trim();
         Map<String, Object> m = new LinkedHashMap<>();

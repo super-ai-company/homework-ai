@@ -1,7 +1,11 @@
 <view class="layer">
-  <view wx:for="{{list}}" wx:key="id" class="m {{active === item.id ? 'on' : ''}}" style="{{item.style}}" data-id="{{item.id}}" bindtap="tap" aria-role="button" aria-label="{{item.label}}">
-    <view wx:if="{{item.kind === 'wrong'}}" class="glow {{item.fresh ? 'write' : ''}}" style="animation-delay: {{item.delay}}ms"></view>
-    <view class="stroke {{item.kind}}{{item.alt}} {{item.fresh ? 'write' : ''}}" style="animation-delay: {{item.delay}}ms"></view>
-    <view wx:if="{{item.kind === 'unsure'}}" class="q">?</view>
-  </view>
+  <block wx:for="{{list}}" wx:key="id">
+    <view class="m {{item.done ? 'done' : ''}}" style="{{item.style}}" data-id="{{item.id}}" catchtap="tap" aria-role="button" aria-label="{{item.label}}">
+      <view class="hit" style="{{item.hit}}"></view>
+      <view wx:if="{{item.kind === 'wrong'}}" class="glow {{item.fresh ? 'write' : ''}}" style="animation-delay: {{item.delay}}ms"></view>
+      <view class="stroke {{item.kind}}{{item.alt}} {{item.fresh ? 'write' : ''}}" style="animation-delay: {{item.delay}}ms"></view>
+      <view wx:if="{{item.kind === 'unsure'}}" class="q">?</view>
+    </view>
+    <view wx:if="{{item.done}}" class="fixed {{item.redo ? 'write late' : ''}}" style="{{item.tick}}"></view>
+  </block>
 </view>

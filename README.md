@@ -16,6 +16,7 @@ python3 tools/eval.py                  # 逐题对答案；真实作业照片 re
 tools/test.sh                          # 单测、接口、批改流程，会清空本机 homework_dev 库
 (cd tools/preview && npm i) ; node tools/preview/server.mjs   # http://127.0.0.1:19140
 node tools/preview/flow.mjs /tmp/shots # 自动走完整流程并截图
+node tools/preview/states.mjs /tmp/states # 每页各种状态截图，查溢出和点击区；不用后端
 ```
 
 ## 正式上线清单
@@ -37,4 +38,4 @@ node tools/preview/flow.mjs /tmp/shots # 自动走完整流程并截图
   - 微信登录标识（openid）：用于识别账号。没有手机号、位置、头像昵称。
   - 第三方：照片会发给大模型服务方（写百炼对应主体）用于识别。
 - 审核说明：不需要测试账号，打开就能用；首次使用填称呼和年级。只批改已完成的作业，没写的题不给答案；所有 AI 内容有「AI 生成」标注；没有课程、视频、支付和用户间公开内容。
-- 审核员没有作业照片时，可用 `tools/fixtures/math.jpg`。
+- 审核员没有作业照片时：首页点「看看批完什么样」，示例作业能走完批改结果、讲解、练习、划掉的全过程；要试真批改可用 `tools/fixtures/math.jpg`。

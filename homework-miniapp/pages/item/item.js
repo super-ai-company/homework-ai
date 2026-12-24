@@ -1,51 +1,122 @@
 const api = require('../../utils/api');
+const demo = require('../../utils/demo');
 const F = require('../../utils/format');
+const steps = require('../../utils/steps');
+const RIGHT = { key: 'correct', text: '其实写对了' }, WRONG = { key: 'wrong', text: '其实写错了' };
+const NEXT = { result: '看完了，回到照片', mistakes: '看完了，回到错题本', home: '看完了' };
 
 Page({
-  data: { it: null, mark: [], error: '', waiting: false, opened: 0, shown: {}, making: false },
-  onLoad(q) { this.id = q.id; this.load(); },
-  onUnload() { clearTimeout(this.timer); this.gone = true; },
+  data: { it: null, pos: { one: true }, can: false, canMore: true, mark: [], error: '', waiting: false, opened: 0, shown: {}, making: false, fixing: false, options: [], turn: 0, end: '看完了' },
+  onLoad(q) { this.go(q.id); },
+  onUnload() { clearTimeout(this.timer); this.id = ''; },
 
-  load() {
-    return api.item(this.id).then((it) => {
+  /** 换到一道题。上一处、下一处都在这一页里换，不用退回去再点 */
+  go(id) {
+    clearTimeout(this.timer);
+    this.id = String(id);
+    this.src = this.id.indexOf('demo') === 0 ? demo : api;
+    const pos = steps.around(id), ready = this.ahead && this.ahead.id === this.id ? this.ahead.p : null;
+    this.ahead = null;
+    wx.setNavigationBarTitle({ title: pos.one ? '讲解' : '讲解 ' + pos.no + '/' + pos.all });
+    this.setData({ pos, end: NEXT[pos.from] || '看完了', error: '', opened: 0, shown: {}, making: false, waiting: false, fixing: false, it: ready ? this.data.it : null });
+    return this.load(ready);
+  },
+  load(ready) {
+    const id = this.id, get = () => this.src.item(id);
+    return (ready && ready.then ? ready.catch(get) : get()).then((it) => {
+      if (id !== this.id) return;
       this.show(it);
       if (it.explaining) this.timer = setTimeout(() => this.load(), 1500);
-    }).catch((e) => this.setData({ error: this.data.it ? '' : e.message }));
+      else this.peek();
+    }).catch((e) => { if (id === this.id) this.setData({ error: this.data.it ? '' : e.message }); });
+  },
+  again() { this.setData({ error: '' }); this.load(); },
+  /** 先把下一处取回来，点「下一处」时不用等 */
+  peek() {
+    const next = this.data.pos.next;
+    if (!next || (this.ahead && this.ahead.id === String(next))) return;
+    const p = this.src.item(next);
+    p.catch(() => {});
+    this.ahead = { id: String(next), p };
   },
   show(it) {
-    if (this.gone) return;
-    const b = it.stripBox;
-    it.strip = api.fileUrl(it.strip);
-    this.setData({ it, error: '', waiting: it.explaining && !it.cause && !it.hint, mark: [{ id: it.id, verdict: it.verdict, x0: b[0], y0: b[1], x1: b[2], y1: b[3] }] });
+    if (!this.id || String(it.id) !== this.id) return;
+    const b = it.stripBox, fresh = !this.data.it || String(this.data.it.id) !== this.id;
+    it.strip = this.src === demo ? it.strip : api.fileUrl(it.strip);
+    ['stem', 'student', 'answer', 'cause', 'hint'].forEach((k) => { it[k] = F.math(it[k]); });
+    it.steps = it.steps.map(F.math);
+    it.practices = it.practices.map(sum);
+    this.setData({
+      it, error: '', can: !(it.explaining && !it.cause && !it.hint) && (it.verdict === 'blank' || (it.verdict === 'wrong' && !!it.mistakeId)), waiting: it.explaining && !it.cause && !it.hint, canMore: more(it.practices), turn: fresh ? 1 - this.data.turn : this.data.turn,
+      mark: [{ id: it.id, verdict: it.verdict, x0: b[0], y0: b[1], x1: b[2], y1: b[3] }]
+    });
+    if (fresh) wx.pageScrollTo({ scrollTop: 0, duration: 0 });
   },
-  big() { wx.previewImage({ urls: [this.data.it.strip] }); },
+  prev() { if (this.data.pos.prev) this.go(this.data.pos.prev); },
+  next() {
+    if (this.data.pos.next) this.go(this.data.pos.next);
+    else wx.navigateBack({ fail: () => wx.switchTab({ url: '/pages/home/home' }) });
+  },
+  big() { if (this.src !== demo) wx.previewImage({ urls: [this.data.it.strip] }); },
   step() { this.setData({ opened: this.data.opened + 1 }); },
   allSteps() { this.setData({ opened: this.data.it.steps.length }); },
-  answer(e) { this.setData({ shown: Object.assign({}, this.data.shown, { [e.currentTarget.dataset.id]: true }) }); },
+
+  /** 会了 / 补好了；再点一次放回去 */
+  toggle() {
+    const it = this.data.it, next = !it.done, id = this.id;
+    if (this.saving) return;
+    this.saving = true;
+    (it.verdict === 'blank' ? this.src.settle(id, next) : this.src.master(it.mistakeId, next)).then(() => {
+      if (id === this.id) this.setData({ 'it.done': next });
+      if (next && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
+      wx.showToast({ title: !next ? '放回去了' : it.verdict === 'blank' ? '好，这处补上了' : '真棒，划掉一道', icon: 'none' });
+    }).catch(F.toast).then(() => { this.saving = false; });
+  },
 
   fix(e) { this.change(e.currentTarget.dataset.v); },
   wrongCall() {
-    const v = this.data.it.verdict, options = v === 'correct' ? ['其实写错了'] : v === 'wrong' ? ['其实写对了'] : ['其实写对了', '其实写错了'];
-    wx.showActionSheet({ alertText: '改了马上生效，也会帮我们批得更准', itemList: options, success: (r) => this.change(options[r.tapIndex] === '其实写对了' ? 'correct' : 'wrong') });
+    const v = this.data.it.verdict;
+    this.setData({ fixing: true, options: v === 'correct' ? [WRONG] : v === 'wrong' ? [RIGHT] : [RIGHT, WRONG] });
   },
+  unfix() { this.setData({ fixing: false }); },
+  picked(e) { this.unfix(); this.change(e.detail.key); },
   change(v) {
-    api.fix(this.id, v).then((it) => {
+    const id = this.id;
+    this.src.fix(id, v).then((it) => {
+      if (id !== this.id) return;
       this.show(it);
       wx.showToast({ title: v === 'correct' ? '改成对了' : '已收进错题本', icon: 'none' });
       if (v === 'wrong' && !it.cause) this.explain();
     }).catch(F.toast);
   },
   explain() {
+    const id = this.id;
     this.setData({ waiting: true });
-    api.explain(this.id).then((it) => this.show(it)).catch((e) => { this.setData({ waiting: false }); F.toast(e); });
+    this.src.explain(id).then((it) => this.show(it)).catch((e) => { if (id === this.id) this.setData({ waiting: false }); F.toast(e); });
   },
+
   practice() {
+    const id = this.id;
     if (this.data.making) return;
     this.setData({ making: true });
-    api.practice(this.id).then((p) => this.setData({ making: false, 'it.practices': this.data.it.practices.concat(p) })).catch((e) => { this.setData({ making: false }); F.toast(e); });
+    this.src.practice(id).then((p) => { if (id === this.id) { const list = this.data.it.practices.concat(sum(p)); this.setData({ making: false, 'it.practices': list, canMore: more(list) }); } })
+      .catch((e) => { if (id === this.id) this.setData({ making: false }); F.toast(e); });
   },
-  master() {
-    const it = this.data.it, next = !it.mastered;
-    api.master(it.mistakeId, next).then(() => { this.setData({ 'it.mastered': next }); wx.showToast({ title: next ? '真棒，划掉一道' : '放回去了', icon: 'none' }); }).catch(F.toast);
+  answer(e) { this.setData({ shown: Object.assign({}, this.data.shown, { [e.currentTarget.dataset.id]: true }) }); },
+  /** 对完答案自己说：做对了就把原题划掉，没做对就把步骤全部展开再看一遍 */
+  judge(e) {
+    const d = e.currentTarget.dataset, right = !!d.r, id = this.id;
+    this.src.practiced(d.id, right, id).then(() => {
+      if (id !== this.id) return;
+      const it = this.data.it;
+      const list = it.practices.map((p) => (p.id === d.id ? Object.assign({}, p, { result: right ? 1 : 0, asked: true }) : p));
+      this.setData({ 'it.practices': list, canMore: more(list), 'it.done': right, opened: right ? this.data.opened : it.steps.length });
+      if (right && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
+      wx.showToast({ title: right ? '真棒，原题划掉了' : '没关系，步骤都展开了，再看一遍', icon: 'none', duration: 2200 });
+    }).catch(F.toast);
   }
 });
+
+/** 上一道对完答案，才出下一道；一道错题最多练 5 次 */
+function more(list) { return !list.length || (list.length < 5 && list[list.length - 1].asked); }
+function sum(p) { return Object.assign({}, p, { stem: F.math(p.stem), answer: F.math(p.answer), steps: p.steps.map(F.math), asked: p.result === 0 || p.result === 1 }); }

@@ -8,6 +8,19 @@
 .paper-img { width: 670rpx; height: 330rpx; display: block; }
 .note { position: absolute; right: 0; top: 22rpx; width: 158rpx; animation: note .5s ease-out both; }
 @keyframes note { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+/* 孩子自己没弄懂的一道：原题截图加红圈，下面是知识点和两个动作，总高和示范作业一样，拍作业按钮不跳 */
+.mine { height: 330rpx; overflow: hidden; transition: opacity .2s; }
+.dim { opacity: .45; }
+.mine-b { height: 156rpx; padding: 0 20rpx 0 28rpx; }
+.mine-t { font-size: 34rpx; font-weight: 600; line-height: 1.45; }
+.mine .mini { margin-left: 14rpx; }
+.mini { flex: none; font-size: 28rpx; font-weight: 600; line-height: 88rpx; padding: 0 28rpx; border-radius: 44rpx; box-shadow: inset 0 0 0 2rpx var(--grid); }
+.mini-on { background: var(--red-wash); color: var(--red-press); box-shadow: none; }
+.clear { height: 330rpx; padding: 0 48rpx; }
+.clear-t { font-size: 48rpx; font-weight: 700; line-height: 1.35; }
+.tick { flex: none; width: 190rpx; height: 190rpx; margin-right: 36rpx; background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2060%2060'%3E%3Cpath%20d='M7%2031C12%2034%2018%2041%2022%2049C29%2032%2041%2015%2056%205C44%2019%2032%2036%2024%2056C23%2058%2020%2058%2019%2056C16%2048%2011%2039%207%2031Z'%20fill='%23D9281E'/%3E%3C/svg%3E") center / contain no-repeat; animation: note .42s cubic-bezier(.5, 0, .3, 1) .15s both; }
+.lines { padding: 62rpx 40rpx; }
+.ln { height: 2rpx; margin-bottom: 78rpx; background: var(--grid); }
 .title { font-size: 44rpx; font-weight: 600; line-height: 1.35; margin: 48rpx 0 32rpx; }
 .shutter { min-height: 116rpx; border-radius: 58rpx; font-size: 38rpx; box-shadow: 0 14rpx 30rpx rgba(217, 40, 30, .26); }
 .recent { padding-top: 16rpx; padding-bottom: 0; }
@@ -17,3 +30,8 @@
 .hw-t { font-size: 32rpx; font-weight: 500; }
 .score { display: flex; align-items: flex-end; flex: none; padding-left: 16rpx; }
 .score .sub { margin-left: 8rpx; line-height: 1.3; }
+.links .link { flex: 1; }
+.one-hw { height: 160rpx; margin-bottom: 16rpx; }
+.oops { min-height: 100rpx; padding: 16rpx 28rpx; margin-bottom: 16rpx; color: var(--ink-2); }
+.again { flex: none; margin-left: 20rpx; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 6rpx; }
+@media (prefers-reduced-motion: reduce) { .tick, .note { animation: none; } }

@@ -56,6 +56,18 @@ class GradingRulesTest {
     }
 
     @Test
+    void paperStripKeepsFixedShapeAndShowsTheAnswer() {
+        // 竖拍、横拍、贴边、多行解答：宽高比都一样，作答处都在截图里
+        int[][] cases = {{350, 210, 400, 235, 1500, 2000}, {5, 2, 60, 20, 1500, 2000}, {900, 980, 995, 999, 1500, 2000}, {100, 400, 700, 470, 2000, 1500}, {120, 500, 560, 590, 1500, 2000}};
+        for (int[] c : cases) for (String stem : new String[]{"52-28=", "商店有5箱苹果，每箱12个，卖出18个，还剩多少个？列式计算。"}) {
+            var s = com.homework.api.service.Images.Strip.fit(stem, c[0], c[1], c[2], c[3], c[4], c[5], 0.26);
+            assertEquals(0.26, s.ratio(c[4], c[5]), 0.01);
+            assertTrue(s.x0() >= 0 && s.y0() >= 0 && s.x1() <= 1000 && s.y1() <= 1000, s.toString());
+            assertTrue(s.x0() <= c[0] && s.x1() >= c[2] && s.y0() <= c[1] && s.y1() >= c[3], s + " 没包住 " + java.util.Arrays.toString(c));
+        }
+    }
+
+    @Test
     void disagreementBecomesUnsure() {
         assertEquals("wrong", Grader.merge("wrong", "wrong"));
         assertEquals("unsure", Grader.merge("wrong", "correct"));

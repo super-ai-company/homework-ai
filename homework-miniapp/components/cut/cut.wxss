@@ -1,0 +1,10 @@
+.cut { position: relative; overflow: hidden; background: var(--ghost); }
+.loading { animation: breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .5; } }
+.img { position: absolute; left: 0; top: 0; display: block; opacity: 0; transition: opacity .25s; }
+.ok .img { opacity: 1; }
+.gone { display: flex; align-items: center; justify-content: center; height: 100%; font-size: 26rpx; color: var(--ink-3); }
+/* 弄懂了：红笔从左到右划一道 */
+.strike { position: absolute; left: 3%; top: 40%; width: 94%; height: 22%; background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20600%2040'%20preserveAspectRatio='none'%3E%3Cpath%20d='M6%2026C120%2016%20250%2012%20380%2017C470%2020%20540%2016%20594%2010'%20fill='none'%20stroke='%23D9281E'%20stroke-width='4.5'%20stroke-linecap='round'%20vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") center / 100% 100% no-repeat; animation: strike .34s cubic-bezier(.5, 0, .3, 1) both; }
+@keyframes strike { from { clip-path: inset(-50% 100% -50% 0); } to { clip-path: inset(-50% 0 -50% 0); } }
+@media (prefers-reduced-motion: reduce) { .strike, .loading { animation: none; } }

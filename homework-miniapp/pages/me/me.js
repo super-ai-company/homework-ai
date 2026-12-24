@@ -4,7 +4,9 @@ const app = getApp();
 
 Page({
   data: { kids: [], used: 0, daily: 0, ready: false, error: '', version: require('../../utils/config').version },
-  onShow() {
+  onShow() { this.load(); },
+  load() {
+    this.setData({ error: '' });
     app.refresh().then((me) => this.setData({ kids: me.children.map((c) => Object.assign({ gradeName: F.gradeName(c.grade) }, c)), used: me.usedPages, daily: me.dailyPages, ready: true }))
       .catch((e) => this.setData({ error: e.message }));
   },

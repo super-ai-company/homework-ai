@@ -1,0 +1,6 @@
+<view class="cut {{state}}" style="width: {{width}}rpx; height: {{width * ratio}}rpx">
+  <image wx:if="{{src && state !== 'bad'}}" class="img" style="{{img}}" src="{{src}}" mode="scaleToFill" bindload="ok" binderror="bad" />
+  <view wx:if="{{state === 'bad'}}" class="gone">照片已经过期，看下面的题目就行</view>
+  <marks wx:if="{{state === 'ok'}}" items="{{mark}}" ratio="{{ratio}}" width="{{width}}" animate="{{animate}}" bind:pick="pick" />
+  <view wx:if="{{done}}" class="strike"></view>
+</view>

@@ -11,8 +11,13 @@
 .blank0, .blank1 { border: 3rpx dashed #2F66AD; border-radius: 8rpx; background-color: rgba(47,102,173,.08); }
 .glow { position: absolute; left: 4%; top: 12%; width: 92%; height: 76%; border-radius: 40rpx; background: var(--marker); opacity: .55; mix-blend-mode: multiply; }
 .q { position: absolute; right: -14rpx; top: -16rpx; width: 32rpx; height: 32rpx; border-radius: 50%; background: #C77400; color: #fff; font-size: 24rpx; line-height: 32rpx; text-align: center; font-weight: 700; }
-.on { filter: drop-shadow(0 0 8rpx rgba(217,40,30,.6)); }
+.hit { position: absolute; }
+/* 已经弄懂：圈变淡，补一个勾 */
+.done .stroke { opacity: .4; }
+.done .glow { opacity: 0; }
+.fixed { position: absolute; pointer-events: none; background-size: 100% 100%; background-repeat: no-repeat; background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2060%2060'%3E%3Cpath%20d='M7%2031C12%2034%2018%2041%2022%2049C29%2032%2041%2015%2056%205C44%2019%2032%2036%2024%2056C23%2058%2020%2058%2019%2056C16%2048%2011%2039%207%2031Z'%20fill='%23D9281E'/%3E%3C/svg%3E"); }
 .write { animation: write .32s cubic-bezier(.5,0,.3,1) both; }
+.late { animation-delay: .35s; }
 @keyframes write { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -20% -20% 0); } }
 @keyframes think { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .write, .checking0, .checking1 { animation: none; } }

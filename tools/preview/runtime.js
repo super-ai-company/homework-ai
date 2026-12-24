@@ -74,7 +74,7 @@
     const comp = v.inst.using[v.n], el = document.createElement(comp ? 'wx-' + v.n : TAGS[v.n] || 'div');
     el.__key = v.key; el.classList.add('wx-' + v.n);
     if (comp) mount(el, comp, v);
-    if (v.n === 'image') { const im = document.createElement('img'); im.__skip = true; el.append(im); im.onload = () => { if (el.__v.at.mode === 'widthFix') { im.style.height = 'auto'; el.style.height = im.getBoundingClientRect().height + 'px'; } fire(el, 'load', { width: im.naturalWidth, height: im.naturalHeight }); }; }
+    if (v.n === 'image') { const im = document.createElement('img'); im.__skip = true; el.append(im); im.onload = () => { if (el.__v.at.mode === 'widthFix') { im.style.height = 'auto'; el.style.height = im.getBoundingClientRect().height + 'px'; } fire(el, 'load', { width: im.naturalWidth, height: im.naturalHeight }); }; im.onerror = () => fire(el, 'error', {}); }
     el.addEventListener('click', (e) => { const h = el.__v.on.tap; if (!h || e.__stop) return; if (h[1]) e.__stop = true; fire(el, 'tap', {}); });
     el.addEventListener('input', () => fire(el, 'input', { value: el.value }));
     return el;
@@ -85,7 +85,7 @@
     if (el.__comp) { el.__comp.props(a); return; }
     const cls = 'wx-' + v.n + ' ' + (a.class || ''); if (el.className !== cls) el.className = cls;
     const st = px(String(a.style || '')); if (!p || el.__st !== st) { const h = el.style.height; el.setAttribute('style', st); el.__st = st; if (a.mode === 'widthFix' && h && !/height/.test(st)) el.style.height = h; }
-    if (a['aria-label']) el.setAttribute('aria-label', a['aria-label']); if (a['aria-role']) el.setAttribute('role', a['aria-role']);
+    if (a['aria-label']) el.setAttribute('aria-label', a['aria-label']); if (a['aria-role']) el.setAttribute('role', a['aria-role']); if (a.id) el.id = a.id;
     if (v.n === 'image') { const im = el.firstChild; im.style.cssText = 'display:block;width:100%;height:' + (a.mode === 'widthFix' ? 'auto' : '100%') + ';object-fit:' + ({ aspectFill: 'cover', aspectFit: 'contain' }[a.mode] || 'fill'); const s = String(a.src || ''); const u = s.startsWith('/images') ? (window.__TRY ? './mini' : '/mini') + s : s.replace(API, ''); if (im.getAttribute('src') !== u) im.setAttribute('src', u); return; }
     if (v.n === 'input' || v.n === 'textarea') { if (a.placeholder) el.placeholder = a.placeholder; if (a.maxlength) el.maxLength = a.maxlength; if (a.value !== undefined && el.value !== a.value) el.value = a.value; return; }
     patch(el, v.c);
@@ -106,7 +106,7 @@
     el.__comp = { props(a) { const ch = {}; for (const k in def.properties) if (a[k] !== undefined) { const x = def.properties[k].type === Number ? Number(a[k]) : a[k]; const sig = JSON.stringify(x); if (last[k] !== sig) { last[k] = sig; ch[k] = x; } }
       if (!Object.keys(ch).length && el.__ready) return; el.__ready = true; Object.assign(inst.data, ch); for (const ks in def.observers || {}) { const keys = ks.split(',').map((x) => x.trim()); def.observers[ks].apply(inst, keys.map((k) => inst.data[k])); } inst.setData({}); } };
   }
-  const BASE = '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}.wx-image{overflow:hidden}.wx-image>img{pointer-events:none}.wx-text{white-space:pre-wrap}input,textarea{border:0;outline:0;font:inherit;color:inherit;resize:none;width:100%}.wx-scroll-view{overflow:auto}.wx-movable-area{overflow:auto;position:relative}';
+  const BASE = '*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}.wx-image{overflow:hidden}.wx-image>img{pointer-events:none}.wx-text{white-space:pre-wrap}input,textarea{border:0;outline:0;font:inherit;color:inherit;resize:none;width:100%}.wx-scroll-view{overflow:auto}.wx-movable-area{overflow:auto;position:relative}.wx-movable-view{position:absolute;left:0;top:0}';
   // ---- 页面栈 ----
   const stack = [], appJson = JSON.parse(files['app.json']), tabs = appJson.tabBar.list.map((t) => t.pagePath);
   const host = document.getElementById('app');
@@ -131,6 +131,8 @@
     getAccountInfoSync: () => ({ miniProgram: { envVersion: 'develop' } }), getWindowInfo: () => ({ statusBarHeight: 44, windowWidth: W }), getMenuButtonBoundingClientRect: () => ({ top: window.__TRY ? 14 : 48, height: 32 }),
     downloadFile(o) { if (REAL()) { o.success({ statusCode: 200, tempFilePath: o.url }); return; } fetch(o.url.replace(API, '')).then((r) => { window.__DL = [r.status, r.headers.get('content-type')]; o.success({ statusCode: r.status, tempFilePath: o.url }); }); }, showShareImageMenu(o) { window.__SHARE = o.path; if (REAL()) wx.previewImage({ urls: [o.path] }); }, openDocument(o) { window.__DOC = o.filePath; if (REAL()) location.href = o.filePath.replace(API, ''); },
     getStorageSync: (k) => { const v = localStorage.getItem(k); return v === null ? '' : JSON.parse(v); }, setStorageSync: (k, v) => localStorage.setItem(k, JSON.stringify(v)), removeStorageSync: (k) => localStorage.removeItem(k),
+    pageScrollTo(o) { const p = stack.at(-1), t = o.selector && p.el.querySelector(o.selector); const y = o.selector ? (t ? t.getBoundingClientRect().top + scrollY - parseFloat(host.style.paddingTop || 0) + (o.offsetTop || 0) : scrollY) : o.scrollTop; scrollTo({ top: Math.max(0, y), behavior: o.duration ? 'smooth' : 'auto' }); },
+    hideTabBar() { document.getElementById('tab').style.display = 'none'; }, showTabBar() { if (tabs.includes(stack.at(-1).route)) document.getElementById('tab').style.display = ''; },
     login: (o) => setTimeout(() => o.success({ code: 'x' })), vibrateShort() {}, stopPullDownRefresh() {}, setNavigationBarTitle(o) { const p = stack.at(-1); if (p) { p.title = o.title; document.querySelector('#nav b').textContent = o.title; } },
     request(o) { let u = o.url.replace(API, ''); const m = o.method || 'GET'; if (m === 'GET' && o.data) { const d = Object.entries(o.data).filter(([, v]) => v !== undefined); u += '?' + new URLSearchParams(d); } fetch(u, { method: m, headers: o.header, body: m === 'GET' ? undefined : JSON.stringify(o.data || {}) }).then(async (r) => o.success({ statusCode: r.status, data: await r.json().catch(() => '') }), (e) => o.fail({ errMsg: String(e) })); },
     uploadFile(o) { fetch(o.filePath).then((r) => r.blob()).then((b) => { const f = new FormData(); for (const k in o.formData) f.append(k, o.formData[k]); f.append(o.name, b, 'a.jpg'); return fetch(o.url.replace(API, ''), { method: 'POST', headers: o.header, body: f }); }).then(async (r) => o.success({ statusCode: r.status, data: await r.text() }), (e) => o.fail({ errMsg: String(e) })); },

@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "错题本", "enablePullDownRefresh": true, "usingComponents": { "marks": "/components/marks/marks", "pen-number": "/components/pen-number/pen-number" } }
+{ "navigationBarTitleText": "错题本", "enablePullDownRefresh": true, "usingComponents": { "cut": "/components/cut/cut", "pen-number": "/components/pen-number/pen-number" } }

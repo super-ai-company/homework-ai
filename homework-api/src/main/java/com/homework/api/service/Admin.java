@@ -28,6 +28,8 @@ public class Admin {
                 + "FROM hw_page WHERE status<>'uploaded' AND created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
         m.put("items", db.one("SELECT COUNT(*) total,COALESCE(SUM(ai_verdict='wrong'),0) wrong,COALESCE(SUM(ai_verdict='unsure'),0) unsure,COALESCE(SUM(user_fixed AND verdict<>ai_verdict AND ai_verdict<>'unsure'),0) fixed "
                 + "FROM hw_item WHERE created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
+        m.put("mistakes", db.one("SELECT COUNT(*) total,COALESCE(SUM(mastered),0) mastered FROM hw_mistake WHERE created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
+        m.put("practices", db.one("SELECT COUNT(*) total,COALESCE(SUM(result=1),0) passed,COALESCE(SUM(result=0),0) missed FROM hw_practice WHERE created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
         m.put("openFeedback", db.count("SELECT COUNT(*) FROM hw_feedback WHERE handled=0"));
         m.put("daily", db.list("SELECT DATE(p.created_at) day,COUNT(*) pages,COUNT(DISTINCT p.user_id) users,SUM(p.status='failed') failed FROM hw_page p WHERE p.status<>'uploaded' AND p.created_at>=CURDATE()-INTERVAL ? DAY GROUP BY DATE(p.created_at) ORDER BY day DESC", d - 1));
         m.put("ai", db.list("SELECT purpose,model,COUNT(*) calls,SUM(ok=0) failed,ROUND(AVG(IF(ok,ms,NULL))) avg_ms,MAX(ms) max_ms,SUM(prompt_tokens) tokens_in,SUM(completion_tokens) tokens_out "

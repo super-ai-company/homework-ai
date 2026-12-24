@@ -9,13 +9,12 @@ App({
     if (m) m.onUpdateReady(() => m.applyUpdate());
   },
 
-  /** 拉取我的信息，并保证 childId 指向一个还存在的孩子 */
-  refresh() {
-    return api.me().then((me) => {
-      this.globalData.me = me;
-      if (!me.children.some((c) => c.id === this.globalData.childId)) this.setChild(me.children.length ? me.children[0].id : 0);
-      return me;
-    });
+  refresh() { return api.me().then((me) => this.take(me)); },
+  /** 记下「我」，并保证 childId 指向一个还存在的孩子 */
+  take(me) {
+    this.globalData.me = me;
+    if (!me.children.some((c) => c.id === this.globalData.childId)) this.setChild(me.children.length ? me.children[0].id : 0);
+    return me;
   },
   setChild(id) {
     this.globalData.childId = id;

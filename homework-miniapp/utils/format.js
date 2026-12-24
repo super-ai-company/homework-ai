@@ -11,6 +11,18 @@ function when(s) {
   if (days === 1) return '昨天';
   return (+m[1] === now.getFullYear() ? '' : m[1] + '年') + (+m[2]) + '月' + (+m[3]) + '日';
 }
+
+const NUM = '[0-9０-９a-zA-Z)）\\]²³%％°.…]', NEXT = '[0-9０-９a-zA-Z(（\\[{√_?？]';
+const OPS = new RegExp('(' + NUM + ')\\s*([+×÷=≈<>＝＋]|[-－−–])\\s*(?=' + NEXT + '|$)', 'g');
+/** 算式排成课本的样子：52-28= → 52 − 28 =。只动运算符号，不碰 2026-12-24、a-b 这类连写。 */
+function math(s) {
+  const t = s === undefined || s === null ? '' : String(s);
+  if (!/[=＝≈<>×÷＋+]/.test(t) || /[a-zA-Z]{2,}-[a-zA-Z]/.test(t)) return t;
+  let out = t.replace(OPS, (_, a, op) => a + ' ' + (/[-－−–]/.test(op) ? '−' : op === '＝' ? '=' : op === '＋' ? '+' : op) + ' ');
+  out = out.replace(/(\S?)\s*([=≈])\s*[-－–−](?=\d)/g, (_, a, e) => (a ? a + ' ' : '') + e + ' −').replace(/^=\s*(?=\S)/, '= ');
+  return out.replace(/ {2,}/g, ' ').trim();
+}
+
 function toast(err, fallback) {
   wx.showToast({ title: (err && err.message) || fallback || '出了点问题，请再试一次', icon: 'none', duration: 2600 });
 }
@@ -25,4 +37,4 @@ function download(url) {
     fail: () => reject({ message: '网络没连上，请检查后再试' })
   }));
 }
-module.exports = { download, GRADES, gradeName: (g) => GRADES[g - 1] || '', when, toast, confirm };
+module.exports = { download, GRADES, gradeName: (g) => GRADES[g - 1] || '', when, math, toast, confirm };

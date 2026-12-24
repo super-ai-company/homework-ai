@@ -40,7 +40,7 @@ public class Exports {
     private byte[] drawMarked(long pageId) {
         var p = db.must("作业页", "SELECT image_key,status FROM hw_page WHERE id=?", pageId);
         if (!"done".equals(p.get("status"))) throw ApiException.bad("NOT_READY", "还没批完，请稍等");
-        var items = db.list("SELECT verdict,x0,y0,x1,y1 FROM hw_item WHERE page_id=? ORDER BY seq", pageId);
+        var items = db.list("SELECT i.verdict,i.x0,i.y0,i.x1,i.y1," + Homeworks.DONE + " done FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.page_id=? ORDER BY i.seq", pageId);
         try {
             BufferedImage src = ImageIO.read(new ByteArrayInputStream(images.read(Db.s(p.get("imageKey")))));
             if (src == null) throw ApiException.notFound("照片已过期或不存在");
@@ -72,6 +72,8 @@ public class Exports {
             long n = items.stream().filter(i -> k[0].equals(i.get("verdict"))).count();
             if (n > 0) b.append(k[1]).append(n).append("　");
         }
+        long done = items.stream().filter(i -> Db.b(i.get("done"))).count();
+        if (done > 0) b.append("已订正 ").append(done).append("　");
         return b.toString();
     }
 

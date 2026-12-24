@@ -1,0 +1,10 @@
+<view wx:if="{{show}}" class="mask" bindtap="close" catchtouchmove="stop">
+  <view class="panel" catchtap="stop">
+    <view wx:if="{{title}}" class="t">{{title}}</view>
+    <view wx:if="{{note}}" class="n">{{note}}</view>
+    <view class="list">
+      <view wx:for="{{items}}" wx:key="key" class="o {{item.tone || ''}}" data-k="{{item.key}}" bindtap="pick" hover-class="hold" aria-role="button"><view class="w"><view class="x">{{item.text}}</view><view wx:if="{{item.sub}}" class="s">{{item.sub}}</view></view><view wx:if="{{item.on}}" class="tick" aria-label="当前"></view></view>
+    </view>
+    <view class="o c" bindtap="close" hover-class="hold" aria-role="button">取消</view>
+  </view>
+</view>

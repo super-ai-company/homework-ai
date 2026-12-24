@@ -82,8 +82,26 @@ ms = req("GET", f"/api/mp/mistakes?childId={kid}&subject=%E8%AF%AD%E6%96%87", to
 eq("作文错处不出练习题", req("POST", f"/api/mp/items/{p['items'][0]['id']}/practice", {}, tok), (400, "ESSAY"))
 p = run(top=[head(essay=True)], bottom=[head()], essay=[{"json": {"items": [], **R}}]); eq("没有错字的作文也算批完", (p["status"], p["items"], p["review"]["praise"]), ("done", [], ["好"]))
 plan(practice=[{"json": {"stem": "17+25=", "answer": "41", "steps": ["乱"]}}]); eq("练习题答案算错时程序改正", req("POST", f"/api/mp/items/{wid}/practice", {}, tok)[1]["answer"], "42")
+# 弄懂的进度
+plan(top=[head([it("甲", "x", "wrong", 100, "y"), it("乙", "", "blank", 200, "y"), it("丙", "z", "correct", 300)])], explain=[ex((1, "x", "wrong", "y"), (2, "", "blank", "y"))], practice=[{"json": {"stem": "1+2=", "answer": "3", "steps": ["数一数"]}}])
+hp = submit(); p = wait(hp); w1, b1 = p["items"][0]["id"], p["items"][1]["id"]
+row = lambda: next(h for h in req("GET", f"/api/mp/homeworks?childId={kid}", token=tok)[1] if h["id"] == hp)["counts"]
+eq("刚批完：都还没弄懂", (row()["done"], [i["done"] for i in p["items"]]), (0, [False] * 3))
+pr = req("POST", f"/api/mp/items/{w1}/practice", {}, tok)[1]["id"]
+eq("练习没做对：留在错题本", (req("PUT", f"/api/mp/practices/{pr}", {"right": False}, tok)[1], req("GET", f"/api/mp/items/{w1}", token=tok)[1]["practices"][0]["result"], row()["done"]), ({"done": False}, 0, 0))
+eq("练习做对了：原题划掉", (req("PUT", f"/api/mp/practices/{pr}", {"right": True}, tok)[1], req("GET", f"/api/mp/items/{w1}", token=tok)[1]["done"], row()["done"]), ({"done": True}, True, 1))
+eq("没写的补好了", (req("PUT", f"/api/mp/items/{b1}/done", {"done": True}, tok)[0], [i["done"] for i in page(hp)["items"]], row()["done"]), (200, [True, True, False], 2))
+eq("不是没写的题不能点补好了", req("PUT", f"/api/mp/items/{w1}/done", {"done": True}, tok)[0], 404)
+req("PUT", f"/api/mp/items/{w1}/verdict", {"verdict": "correct"}, tok); eq("改判成对：不再算要看的，也不算弄懂的", (row()["wrong"], row()["done"]), (0, 1))
+req("PUT", f"/api/mp/items/{w1}/verdict", {"verdict": "wrong"}, tok); eq("改回错：重新算没弄懂", row()["done"], 1)
+hm = req("GET", f"/api/mp/home?childId={kid}", token=tok)[1]; k = hm["pick"]; n = k["open"]
+eq("首页一次取齐", (hm["childId"], len(hm["homeworks"]) > 5, hm["me"]["children"][0]["id"], len(k["queue"]) == n, k["queue"][0] == k["item"]["id"], abs(k["item"]["stripRatio"] - 0.26) < .02, req("GET", k["item"]["strip"])[0]), (kid, True, kid, True, True, True, 200))
+eq("换一道：轮一圈都不重复", len({req("GET", f"/api/mp/mistakes/pick?childId={kid}&skip={i}", token=tok)[1]["item"]["id"] for i in range(n)}), n)
+eq("选中的孩子不在了：换成第一个", req("GET", "/api/mp/home?childId=99999999", token=tok)[1]["childId"], kid)
 # 导出
 other = user(); done = page(hid)
+eq("别人的首页是空的", (req("GET", f"/api/mp/home?childId={kid}", token=other)[1]["childId"], req("GET", f"/api/mp/home?childId={kid}", token=other)[1]["homeworks"]), (0, []))
+for what, m, path, body in (("挑别人的题", "GET", f"mistakes/pick?childId={kid}", None), ("划别人的练习", "PUT", f"practices/{pr}", {"right": True}), ("补别人的题", "PUT", f"items/{b1}/done", {"done": False})): eq("不能" + what, req(m, "/api/mp/" + path, body, other)[0], 404)
 eq("不能导出别人的批改图", req("GET", f"/api/mp/pages/{done['id']}/export", token=other)[0], 404); eq("不能打印别人的错题", req("GET", f"/api/mp/mistakes/export?childId={kid}", token=other)[0], 404)
 img = req("GET", req("GET", f"/api/mp/pages/{done['id']}/export", token=tok)[1]["url"]); eq("批改图是 JPG", (img[0], img[1][:3]), (200, b"\xff\xd8\xff"))
 u = req("GET", f"/api/mp/mistakes/export?childId={kid}", token=tok)[1]["url"]; pdf = req("GET", u); eq("错题卷是 PDF", (pdf[0], pdf[1][:5], b"%%EOF" in pdf[1][-8:]), (200, b"%PDF-", True))

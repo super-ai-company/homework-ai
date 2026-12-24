@@ -9,10 +9,11 @@
         <view class="sub">{{page.status === 'explaining' ? '确认真的错了才用红笔圈' : slow ? '现在批改的人有点多，会自动接着批，不用重拍' : '题多的一页要一分钟左右，可以先去忙'}}</view></view>
     </block>
     <block wx:elif="{{essayOnly}}"><view class="grow"><view class="h2">作文批好了</view><view class="sub">{{n.wrong ? '圈出 ' + n.wrong + ' 处错字和病句，点评在照片下面' : '没有发现错字和病句，点评在照片下面'}}</view></view><pen-number wx:if="{{n.wrong}}" value="{{n.wrong}}" size="{{96}}" underline="{{true}}" /></block>
+    <block wx:elif="{{todo.length && done === todo.length}}"><view class="grow"><view class="perfect">都弄懂了</view><view class="sub">这页要看的 {{todo.length}} 处，一处不剩</view></view><pen-number value="{{n.correct + todo.length}}" size="{{110}}" underline="{{true}}" /></block>
     <block wx:elif="{{!todo.length}}"><view class="grow"><view class="perfect">全对</view><view class="sub">{{n.correct}} 处都写对了，夸夸{{childName}}</view></view><pen-number value="{{n.correct}}" size="{{110}}" underline="{{true}}" /></block>
     <block wx:else>
       <pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /><text class="unit">处对</text>
-      <view class="rest"><view wx:if="{{n.wrong}}" class="tag tag-wrong">错 {{n.wrong}}</view><view wx:if="{{n.blank}}" class="tag tag-blank">没写 {{n.blank}}</view><view wx:if="{{n.unsure}}" class="tag tag-unsure">请看一眼 {{n.unsure}}</view></view>
+      <view class="rest"><view wx:if="{{n.wrong}}" class="to" data-v="wrong" bindtap="jump" hover-class="press" aria-role="button"><text class="tag tag-wrong">错 {{n.wrong}}</text></view><view wx:if="{{n.blank}}" class="to" data-v="blank" bindtap="jump" hover-class="press" aria-role="button"><text class="tag tag-blank">没写 {{n.blank}}</text></view><view wx:if="{{n.unsure}}" class="to" data-v="unsure" bindtap="jump" hover-class="press" aria-role="button"><text class="tag tag-unsure">请看一眼 {{n.unsure}}</text></view></view>
     </block>
   </view>
 
@@ -20,14 +21,15 @@
     <view wx:for="{{pages}}" wx:key="id" class="tab {{index === cur ? 'tab-on' : ''}}" data-i="{{index}}" bindtap="turn" aria-role="button">第 {{item.pageNo}} 页<text wx:if="{{item.todo}}" class="dot">{{item.todo}}</text><text wx:elif="{{item.status === 'failed'}}" class="tab-bad">没批成</text></view>
   </view></scroll-view>
 
-  <view class="photo" style="height: {{750 * ratio}}rpx">
-    <image class="img" src="{{page.image}}" mode="scaleToFill" bindtap="zoom" />
+  <view class="photo" style="height: {{750 * ratio}}rpx" bindtap="zoom">
+    <image class="img" src="{{page.image}}" mode="scaleToFill" />
     <marks wx:if="{{!zoomed}}" items="{{page.items}}" ratio="{{ratio}}" animate="{{live}}" bind:pick="pick" />
     <view wx:if="{{page.status === 'pending' || (page.status === 'grading' && !n.all)}}" class="reading"></view>
-    <view class="big" bindtap="zoom" aria-role="button">放大看</view>
+    <view wx:if="{{perfect}}" class="cheer {{live ? 'cheer-w' : ''}}"></view>
+    <view class="big" catchtap="zoom" aria-role="button"><text class="big-t">放大看</text></view>
   </view>
 
-  <view class="wrap">
+  <view class="wrap {{left && !busy ? 'above' : ''}}">
     <view wx:if="{{page.status === 'failed'}}" class="acts"><view class="btn" bindtap="again" hover-class="press">重新拍</view><view wx:if="{{fail.retry}}" class="btn btn-line" bindtap="retry" hover-class="press">再批一次</view></view>
     <view wx:if="{{page.review && !busy}}" class="review sheet">
       <view class="h2"><text class="hl">作文点评</text></view>
@@ -38,18 +40,20 @@
       <block wx:if="{{page.review.after}}"><view class="rv-h">试着这样写</view><view class="rv rv-old">{{page.review.before}}</view><view class="rv rv-new">{{page.review.after}}</view></block>
     </view>
     <block wx:if="{{todo.length && !busy}}">
-      <view class="h2 list-h">要看的 {{todo.length}} 处</view>
-      <view wx:for="{{todo}}" wx:key="id" class="it sheet" data-id="{{item.id}}" bindtap="open" hover-class="press">
-        <view class="row"><text class="tag tag-{{item.verdict}}">{{item.tag}}</text><text class="no one grow">{{item.no}}</text><view class="chev"></view></view>
+      <view class="row list-h"><view class="h2 grow">要看的 {{todo.length}} 处</view><view wx:if="{{done}}" class="sub">弄懂了 {{done}} 处</view></view>
+      <view wx:for="{{todo}}" wx:key="id" id="it-{{item.id}}" class="it sheet {{item.done ? 'it-done' : ''}}" data-id="{{item.id}}" bindtap="open" hover-class="press" aria-role="button">
+        <view class="row"><text wx:if="{{item.done}}" class="tag tag-correct">{{item.verdict === 'blank' ? '补好了' : '会了'}}</text><text wx:else class="tag tag-{{item.verdict}}">{{item.tag}}</text><text class="no one grow">{{item.no}}</text><view class="chev"></view></view>
         <view class="stem two">{{item.stem}}</view>
         <view wx:if="{{item.verdict !== 'blank'}}" class="ans"><text class="mine">{{item.student || '看不清'}}</text><text wx:if="{{item.verdict === 'wrong'}}" class="right">{{item.answer}}</text></view>
-        <view wx:if="{{item.line}}" class="line two">{{item.line}}</view>
+        <view wx:if="{{item.line && !item.done}}" class="line two">{{item.line}}</view>
       </view>
     </block>
-    <view wx:if="{{!busy && page.status !== 'failed'}}" class="acts"><view class="btn btn-line" bindtap="send" hover-class="press" aria-role="button">{{sending ? '正在生成' : '把批改图发给老师'}}</view><view class="btn {{todo.length ? 'btn-line' : ''}}" bindtap="again" hover-class="press" aria-role="button">再批一页</view></view>
-    <view class="link" bindtap="del">删除这次作业</view>
-    <view class="ai-note">批改和讲解由 AI 生成，点照片上的记号可以改判</view>
+    <view wx:if="{{!busy && !demo && page.status !== 'failed'}}" class="acts"><view class="btn btn-line" bindtap="send" hover-class="press" aria-role="button">{{sending ? '正在生成' : '把批改图发给老师'}}</view><view class="btn {{left ? 'btn-line' : ''}}" bindtap="again" hover-class="press" aria-role="button">再批一页</view></view>
+    <view wx:if="{{demo}}" class="acts"><view class="btn btn-line" bindtap="mine" hover-class="press" aria-role="button">拍自己的作业</view></view>
+    <view wx:else class="link" bindtap="del">删除这次作业</view>
+    <view class="ai-note">{{demo ? '示例里的字迹和题目是做出来的，不是真实孩子的作业' : '批改和讲解由 AI 生成，点照片上的记号可以改判'}}</view>
   </view>
+  <view wx:if="{{left && !busy && page.status !== 'failed'}}" class="foot"><view class="btn" bindtap="walk" hover-class="press" aria-role="button">{{done ? '接着看，还剩 ' + left + ' 处' : '一处一处看，共 ' + left + ' 处'}}</view></view>
 </block>
 
 <view wx:if="{{zoomed}}" class="viewer">

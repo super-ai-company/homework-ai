@@ -141,6 +141,15 @@ public class Images {
             int right = Math.min(1000, Math.max(620, x1 + 90));
             return new Strip(right - 620, top, right, bottom);
         }
+        /** 截成固定宽高比：不够高就多带上面的题干，太高就以作答处为主。给首页那张纸用，版面不跳。 */
+        public static Strip fit(String stem, int x0, int y0, int x1, int y1, int pageW, int pageH, double ratio) {
+            Strip s = of(stem, x0, y0, x1, y1);
+            int left = s.x0, w = s.x1 - s.x0, h = (int) Math.round(ratio * w * pageW / pageH);
+            if (y1 - y0 + 20 > h) { left = 0; w = 1000; h = (int) Math.round(ratio * 1000 * pageW / pageH); }
+            h = Math.max(20, Math.min(1000, h));
+            int top = Math.max(0, Math.min(1000 - h, (y0 + y1) / 2 - h * 6 / 10));
+            return new Strip(left, top, left + w, top + h);
+        }
         /** 作答位置在截图里的千分比坐标 */
         public List<Integer> locate(int ax0, int ay0, int ax1, int ay1) {
             int w = x1 - x0, h = y1 - y0;
@@ -185,9 +194,13 @@ public class Images {
     public String stripUrl(String key, Strip r) { return signed("s/" + r.x0 + "-" + r.y0 + "-" + r.x1 + "-" + r.y1 + "/" + key); }
 
     /** 给一行题目数据补上截图地址、比例和作答位置；需要 stem、x0..y1、imageKey、width、height。 */
-    public void putStrip(Map<String, Object> r) {
+    public void putStrip(Map<String, Object> r) { putStrip(r, 0); }
+
+    /** ratio 大于 0 时截成固定宽高比。 */
+    public void putStrip(Map<String, Object> r, double ratio) {
         int x0 = n(r, "x0"), y0 = n(r, "y0"), x1 = n(r, "x1"), y1 = n(r, "y1");
-        Strip s = Strip.of(String.valueOf(r.get("stem")), x0, y0, x1, y1);
+        String stem = String.valueOf(r.get("stem"));
+        Strip s = ratio > 0 ? Strip.fit(stem, x0, y0, x1, y1, n(r, "width"), n(r, "height"), ratio) : Strip.of(stem, x0, y0, x1, y1);
         r.put("strip", stripUrl(String.valueOf(r.remove("imageKey")), s));
         r.put("stripRatio", s.ratio(n(r, "width"), n(r, "height")));
         r.put("stripBox", s.locate(x0, y0, x1, y1));

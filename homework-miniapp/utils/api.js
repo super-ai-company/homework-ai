@@ -7,6 +7,8 @@ module.exports = {
   fileUrl: R.fileUrl,
   config: () => get('/config'),
   me: () => get('/me'),
+  home: (childId, limit, skip) => get('/home', { childId, limit, skip }),
+  pick: (childId, skip) => get('/mistakes/pick', { childId, skip }),
   deleteMe: () => send('DELETE', '/me').then((r) => { R.clearToken(); return r; }),
   saveChild: (id, data) => (id ? send('PUT', '/children/' + id, data) : send('POST', '/children', data)),
   deleteChild: (id) => send('DELETE', '/children/' + id),
@@ -25,5 +27,7 @@ module.exports = {
   practice: (id) => send('POST', '/items/' + id + '/practice', {}, 95000),
   mistakes: (q) => get('/mistakes', q),
   master: (id, mastered) => send('PUT', '/mistakes/' + id, { mastered }),
+  settle: (id, done) => send('PUT', '/items/' + id + '/done', { done }),
+  practiced: (id, right) => send('PUT', '/practices/' + id, { right }),
   feedback: (content) => send('POST', '/feedback', { content })
 };

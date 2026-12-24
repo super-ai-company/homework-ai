@@ -1,7 +1,8 @@
 .score { display: flex; align-items: center; min-height: 150rpx; padding: 16rpx 32rpx 20rpx; }
 .unit { font-size: 32rpx; margin-left: 12rpx; align-self: flex-end; padding-bottom: 26rpx; }
 .rest { flex: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; }
-.rest .tag { margin: 6rpx 0 6rpx 14rpx; font-size: 28rpx; line-height: 52rpx; padding: 0 18rpx; }
+.to { padding: 16rpx 0 16rpx 14rpx; line-height: 0; }
+.rest .tag { display: inline-block; font-size: 28rpx; line-height: 56rpx; padding: 0 18rpx; }
 .perfect { font-size: 60rpx; font-weight: 700; color: var(--red); line-height: 1.25; }
 .pen { width: 72rpx; height: 72rpx; margin-right: 24rpx; flex: none; background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2048%2048'%3E%3Cpath%20d='M8%2040l3-11L33%207l8%208-22%2022z'%20fill='%23D9281E'/%3E%3Cpath%20d='M8%2040l3-11%208%208z'%20fill='%231E2B3A'/%3E%3Cpath%20d='M29%2011l8%208'%20stroke='%23fff'%20stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat; transform-origin: 15% 85%; animation: scribble .7s ease-in-out infinite alternate; }
 @keyframes scribble { from { transform: rotate(-9deg); } to { transform: rotate(9deg) translateX(8rpx); } }
@@ -13,11 +14,18 @@
 .dot { margin-left: 8rpx; color: var(--red); font-weight: 600; }
 .photo { position: relative; width: 750rpx; background: var(--ghost); overflow: hidden; }
 .img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.big { position: absolute; right: 20rpx; bottom: 20rpx; padding: 0 28rpx; line-height: 68rpx; border-radius: 34rpx; font-size: 26rpx; color: #fff; background: rgba(30, 43, 58, .78); }
+.big { position: absolute; right: 0; bottom: 0; padding: 12rpx 20rpx 20rpx 24rpx; }
+.big-t { display: block; padding: 0 28rpx; line-height: 68rpx; border-radius: 34rpx; font-size: 26rpx; color: #fff; background: rgba(30, 43, 58, .78); }
+/* 整页都对、都弄懂：老师在右上角空白处写一个大勾 */
+.cheer { position: absolute; right: 44rpx; top: 40rpx; width: 190rpx; height: 190rpx; pointer-events: none; background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2060%2060'%3E%3Cpath%20d='M7%2031C12%2034%2018%2041%2022%2049C29%2032%2041%2015%2056%205C44%2019%2032%2036%2024%2056C23%2058%2020%2058%2019%2056C16%2048%2011%2039%207%2031Z'%20fill='%23D9281E'/%3E%3C/svg%3E") center / contain no-repeat; }
+.cheer-w { animation: cheer .5s cubic-bezier(.5, 0, .3, 1) .5s both; }
+@keyframes cheer { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .reading { position: absolute; left: 0; right: 0; top: 0; height: 180rpx; background: linear-gradient(rgba(255, 227, 110, 0), rgba(255, 227, 110, .5)); border-bottom: 3rpx solid var(--red); mix-blend-mode: multiply; animation: read 2.6s cubic-bezier(.45, 0, .55, 1) infinite; }
 @keyframes read { from { transform: translateY(-180rpx); } to { transform: translateY(1000rpx); } }
 .list-h { margin: 12rpx 0 20rpx; }
 .it { padding: 26rpx 24rpx 26rpx 28rpx; margin-bottom: 18rpx; }
+.it-done { padding-top: 20rpx; padding-bottom: 20rpx; }
+.it-done .stem, .it-done .right { color: var(--ink-3); font-weight: 400; }
 .no { margin-left: 16rpx; font-size: 26rpx; color: var(--ink-3); }
 .stem { margin-top: 14rpx; font-size: 32rpx; }
 .ans { margin-top: 10rpx; font-size: 30rpx; display: flex; flex-wrap: wrap; }
@@ -35,3 +43,6 @@
 .rv { margin-top: 8rpx; font-size: 32rpx; line-height: 1.65; }
 .rv-old { color: var(--ink-3); }
 .rv-new { padding-left: 20rpx; border-left: 6rpx solid var(--red); }
+.above { padding-bottom: calc(190rpx + env(safe-area-inset-bottom)); }
+.foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 18rpx 32rpx calc(20rpx + env(safe-area-inset-bottom)); background: var(--paper); box-shadow: 0 -2rpx 0 var(--line); }
+@media (prefers-reduced-motion: reduce) { .pen, .reading, .cheer-w { animation: none; } }

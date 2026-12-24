@@ -1,1 +1,1 @@
-{ "navigationStyle": "custom", "enablePullDownRefresh": true, "usingComponents": { "marks": "/components/marks/marks", "pen-number": "/components/pen-number/pen-number" } }
+{ "navigationStyle": "custom", "enablePullDownRefresh": true, "usingComponents": { "marks": "/components/marks/marks", "pen-number": "/components/pen-number/pen-number", "cut": "/components/cut/cut", "choice": "/components/choice/choice" } }

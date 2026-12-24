@@ -27,6 +27,8 @@ public class MpController {
     record Create(long childId) {}
     record Fix(String verdict) {}
     record Master(boolean mastered) {}
+    record Done(boolean done) {}
+    record Right(boolean right) {}
     record Feedback(String content) {}
 
     private final MpAuth auth;
@@ -59,6 +61,11 @@ public class MpController {
     ApiResponse<?> config() { return ApiResponse.ok(Map.of("maxPages", Homeworks.MAX_PAGES, "keepDays", props.imageKeepDays, "provider", props.providerName)); }
 
     @GetMapping("/mp/me") ApiResponse<?> me(@RequestAttribute(MpAuth.ATTR) long uid) { return ApiResponse.ok(hw.me(uid)); }
+    @GetMapping("/mp/home")
+    ApiResponse<?> home(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam(defaultValue = "0") long childId, @RequestParam(defaultValue = "20") int limit, @RequestParam(defaultValue = "0") int skip) {
+        return ApiResponse.ok(hw.home(uid, childId, limit, skip));
+    }
+    @GetMapping("/mp/mistakes/pick") ApiResponse<?> pick(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam long childId, @RequestParam(defaultValue = "0") int skip) { return ApiResponse.ok(hw.pick(uid, childId, skip)); }
     @DeleteMapping("/mp/me") ApiResponse<?> deleteMe(@RequestAttribute(MpAuth.ATTR) long uid) { hw.deleteAccount(uid); return done(); }
 
     @PostMapping("/mp/children") ApiResponse<?> addChild(@RequestAttribute(MpAuth.ATTR) long uid, @RequestBody Child b) { return ApiResponse.ok(hw.saveChild(uid, null, b.name(), b.grade())); }
@@ -66,7 +73,7 @@ public class MpController {
     @DeleteMapping("/mp/children/{id}") ApiResponse<?> delChild(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.deleteChild(uid, id); return done(); }
 
     @PostMapping("/mp/homeworks") ApiResponse<?> create(@RequestAttribute(MpAuth.ATTR) long uid, @RequestBody Create b) { return ApiResponse.ok(hw.create(uid, b.childId())); }
-    @GetMapping("/mp/homeworks") ApiResponse<?> list(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam long childId, @RequestParam(defaultValue = "0") long before) { return ApiResponse.ok(hw.list(uid, childId, before)); }
+    @GetMapping("/mp/homeworks") ApiResponse<?> list(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam long childId, @RequestParam(defaultValue = "0") long before, @RequestParam(defaultValue = "20") int limit) { return ApiResponse.ok(hw.list(uid, childId, before, limit)); }
     @GetMapping("/mp/homeworks/{id}") ApiResponse<?> get(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.get(uid, id)); }
     @DeleteMapping("/mp/homeworks/{id}") ApiResponse<?> delete(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.delete(uid, id); return done(); }
 
@@ -85,10 +92,13 @@ public class MpController {
     @PostMapping("/mp/items/{id}/explain") ApiResponse<?> explain(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.explain(uid, id)); }
     @PostMapping("/mp/items/{id}/practice") ApiResponse<?> practice(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.practice(uid, id)); }
 
+    @PutMapping("/mp/items/{id}/done") ApiResponse<?> settle(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Done b) { hw.settle(uid, id, b.done()); return done(); }
+    @PutMapping("/mp/practices/{id}") ApiResponse<?> practiced(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Right b) { return ApiResponse.ok(hw.practiced(uid, id, b.right())); }
+
     @GetMapping("/mp/mistakes")
     ApiResponse<?> mistakes(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam long childId, @RequestParam(required = false) String subject,
-                            @RequestParam(required = false) String knowledge, @RequestParam(defaultValue = "false") boolean mastered, @RequestParam(defaultValue = "0") long before) {
-        return ApiResponse.ok(hw.mistakes(uid, childId, subject, knowledge, mastered, before));
+                            @RequestParam(required = false) String knowledge, @RequestParam(defaultValue = "false") boolean mastered, @RequestParam(defaultValue = "0") long before, @RequestParam(defaultValue = "20") int limit) {
+        return ApiResponse.ok(hw.mistakes(uid, childId, subject, knowledge, mastered, before, limit));
     }
     @PutMapping("/mp/mistakes/{id}") ApiResponse<?> master(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Master b) { hw.master(uid, id, b.mastered()); return done(); }
     @PostMapping("/mp/feedback") ApiResponse<?> feedback(@RequestAttribute(MpAuth.ATTR) long uid, @RequestBody Feedback b) { hw.feedback(uid, b.content()); return done(); }

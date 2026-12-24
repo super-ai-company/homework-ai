@@ -1,5 +1,6 @@
 package com.homework.api.service;
 
+import com.homework.api.common.Db;
 import com.homework.api.config.AppProps;
 import org.springframework.stereotype.Component;
 
@@ -43,7 +44,7 @@ public class Pen {
         return g;
     }
 
-    /** 把一页的判定画到照片上。W、H 是照片像素；items 需要 verdict、x0..y1（千分比）。 */
+    /** 把一页的判定画到照片上。W、H 是照片像素；items 需要 verdict、x0..y1（千分比），done 表示已订正：圈变淡、补一个勾。 */
     public void marks(Graphics2D g, List<Map<String, Object>> items, double W, double H) {
         double u = W / 750; // 与小程序同一套 rpx 尺寸
         double[][] b = items.stream().map(i -> new double[]{n(i, "x0") * W / 1000, n(i, "y0") * H / 1000, n(i, "x1") * W / 1000, n(i, "y1") * H / 1000}).toArray(double[][]::new);
@@ -60,10 +61,17 @@ public class Pen {
             boolean blank = v.equals("blank");
             double side = blank ? 2 * u : 10 * u + w * .05, pad = (blank ? 2 : 9) * u, rw = Math.max(w + side * 2, 46 * u), rh = Math.max(h + pad * 2, 38 * u);
             double l = x + w / 2 - rw / 2, t = y + h / 2 - rh / 2;
+            boolean done = Db.b(items.get(k).get("done"));
+            if (done) {
+                double s = clamp(h * 1.1, 34 * u, 56 * u);
+                tick(g, clamp(l + rw - s * .55, 0, W - s), clamp(t + rh - s * .62, 0, H - s), s);
+                g.setComposite(AlphaComposite.SrcOver.derive(.4f));
+            }
             if (blank) {
                 g.setColor(BLUE);
                 g.setStroke(new BasicStroke((float) (3 * u), BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND, 4, new float[]{(float) (10 * u), (float) (7 * u)}, 0));
                 g.draw(new java.awt.geom.RoundRectangle2D.Double(l, t, rw, rh, 12 * u, 12 * u));
+                g.setComposite(AlphaComposite.SrcOver);
                 continue;
             }
             if (v.equals("wrong")) {
@@ -73,6 +81,7 @@ public class Pen {
             g.setColor(v.equals("wrong") ? RED : AMBER);
             g.setStroke(new BasicStroke((float) (4 * u), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(fit(RINGS[k % 2], l, t, rw / 200, rh / 100));
+            g.setComposite(AlphaComposite.SrcOver);
             if (v.equals("unsure")) {
                 g.setFont(font((float) (30 * u)));
                 g.drawString("?", (float) (l + rw + 2 * u), (float) (t + 22 * u));
