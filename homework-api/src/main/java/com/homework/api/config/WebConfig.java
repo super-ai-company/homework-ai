@@ -9,6 +9,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
@@ -25,21 +26,22 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(mpAuth).addPathPatterns("/api/mp/**").excludePathPatterns("/api/mp/auth/login", "/api/mp/config");
     }
 
-    /** 可选：直接由后端托管后台前端构建产物（npm run build 之后）。 */
+    /** 后台 /admin/ 和试用网页 /try/ 由后端直接托管。 */
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        if (props.adminStaticDir == null || props.adminStaticDir.isBlank()) return;
-        Path dir = Path.of(props.adminStaticDir).toAbsolutePath().normalize();
-        if (Files.isDirectory(dir)) {
-            registry.addResourceHandler("/**").addResourceLocations(dir.toUri().toString());
-        }
+        for (String name : List.of("admin", "try"))
+            if (has(name)) registry.addResourceHandler("/" + name + "/**").addResourceLocations(Path.of(props.staticDir, name).toAbsolutePath().normalize().toUri() + "/");
     }
 
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        if (props.adminStaticDir != null && !props.adminStaticDir.isBlank()
-                && Files.isRegularFile(Path.of(props.adminStaticDir, "index.html"))) {
-            registry.addViewController("/").setViewName("forward:/index.html");
+        for (String name : List.of("admin", "try")) if (has(name)) {
+            registry.addRedirectViewController("/" + name, "/" + name + "/");
+            registry.addViewController("/" + name + "/").setViewName("forward:/" + name + "/index.html");
         }
+    }
+
+    private boolean has(String name) {
+        return props.staticDir != null && !props.staticDir.isBlank() && Files.isRegularFile(Path.of(props.staticDir, name, "index.html"));
     }
 }

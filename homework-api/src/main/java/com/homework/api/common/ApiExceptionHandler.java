@@ -21,10 +21,21 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(e.status()).body(ApiResponse.error(e.code(), e.getMessage()));
     }
 
-    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class, IllegalArgumentException.class})
+    @ExceptionHandler({HttpMessageNotReadableException.class, MissingServletRequestParameterException.class, org.springframework.web.multipart.MultipartException.class,
+            org.springframework.web.multipart.support.MissingServletRequestPartException.class, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class, IllegalArgumentException.class})
     ResponseEntity<ApiResponse<Void>> badRequest(Exception e) {
         log.warn("请求参数错误 {}: {}", e.getClass().getSimpleName(), e.getMessage());
         return ResponseEntity.badRequest().body(ApiResponse.error("BAD_REQUEST", "请求参数不正确"));
+    }
+
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class, org.springframework.web.HttpRequestMethodNotSupportedException.class})
+    ResponseEntity<ApiResponse<Void>> notFound(Exception e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error("NOT_FOUND", "没有这个地址"));
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ResponseEntity<ApiResponse<Void>> tooLarge(Exception e) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(ApiResponse.error("IMAGE_TOO_LARGE", "照片太大，请直接用微信拍照"));
     }
 
     @ExceptionHandler(Exception.class)

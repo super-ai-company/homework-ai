@@ -1,0 +1,29 @@
+# 目录约定（服务器）：./secrets 0700，里面一个文件一个密钥；./data 照片；./mysql 数据库
+name: homework
+services:
+  db:
+    image: mysql:8.4.13
+    container_name: m4-homework-mysql
+    restart: unless-stopped
+    command: ["--default-time-zone=+08:00", "--innodb-buffer-pool-size=256M", "--performance-schema=OFF"]
+    environment: { MYSQL_DATABASE: homework, MYSQL_USER: homework, MYSQL_PASSWORD_FILE: /run/pw, MYSQL_RANDOM_ROOT_PASSWORD: "yes" }
+    volumes: ["./mysql:/var/lib/mysql", "./secrets/spring.datasource.password:/run/pw:ro"]
+    mem_limit: 900m
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    healthcheck: { test: ["CMD-SHELL", "MYSQL_PWD=$$(cat /run/pw) mysqladmin ping -uhomework -h127.0.0.1 --silent"], interval: 10s, timeout: 5s, retries: 12, start_period: 60s }
+  api:
+    image: homework-api:${TAG}
+    container_name: m4-homework-api
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on: { db: { condition: service_healthy } }
+    ports: ["127.0.0.1:18830:19130"]
+    env_file: [{ path: ./app.env, required: false }]
+    environment: { HOMEWORK_DB_HOST: db, HOMEWORK_VERSION: "${TAG}" }
+    volumes: ["./data:/data", "./logs:/logs", "./secrets:/run/homework-secrets:ro"]
+    mem_limit: 1600m
+    cpus: 3
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    healthcheck: { test: ["CMD-SHELL", "curl -sf http://127.0.0.1:19130/actuator/health || exit 1"], interval: 15s, timeout: 5s, retries: 5, start_period: 60s }

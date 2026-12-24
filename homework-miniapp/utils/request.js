@@ -10,8 +10,8 @@ function traceId() {
 }
 function devId() {
   let id = wx.getStorageSync('hw_dev_id');
-  if (!id) { id = 'dev-' + traceId(); wx.setStorageSync('hw_dev_id', id); }
-  return id;
+  if (!id) { id = traceId() + traceId(); wx.setStorageSync('hw_dev_id', id); }
+  return config.trialKey + '-' + id;
 }
 function toError(res, trace) {
   const b = (res && typeof res.data === 'object' && res.data) || {};

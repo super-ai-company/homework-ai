@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 public class AppProps {
     @Value("${homework.data-dir:./data}") public String dataDir;
     @Value("${homework.admin-password:}") public String adminPassword;
-    @Value("${homework.admin-static-dir:}") public String adminStaticDir;
+    @Value("${homework.static-dir:}") public String staticDir;
     @Value("${homework.file-secret:}") public String fileSecret;
     @Value("${homework.daily-pages:30}") public int dailyPages;
     @Value("${homework.worker-threads:3}") public int workerThreads;
@@ -21,7 +21,7 @@ public class AppProps {
 
     @Value("${homework.wechat.app-id:}") public String wechatAppId;
     @Value("${homework.wechat.app-secret:}") public String wechatAppSecret;
-    @Value("${homework.wechat.dev-login:false}") public boolean wechatDevLogin;
+    @Value("${homework.wechat.trial-key:}") public String wechatTrialKey;
 
     public boolean aiConfigured() { return !blank(aiApiKey) && !blank(aiBaseUrl) && !blank(visionModel); }
     public boolean wechatConfigured() { return !blank(wechatAppId) && !blank(wechatAppSecret); }

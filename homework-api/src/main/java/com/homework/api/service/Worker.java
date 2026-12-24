@@ -147,7 +147,7 @@ public class Worker {
                 batch.put(Db.i(r.get("seq")), r);
                 in.add(Homeworks.toItem(r));
             }
-            for (Grader.Explain e : grader.explain(img, Db.i(page.get("grade")), Db.s(page.get("subject")), in, id)) {
+            for (Grader.Explain e : grader.explain(img, Db.i(page.get("grade")), Db.s(page.get("subject")), in, id, 120)) {
                 var r = batch.get(e.seq());
                 if (r != null) homeworks.applyExplain(Db.num(r.get("id")), e, Grader.merge(Db.s(r.get("verdict")), e.verdict()));
             }

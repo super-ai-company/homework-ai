@@ -35,7 +35,7 @@ public class MpAuth implements HandlerInterceptor {
     public Map<String, Object> login(String code, String devId) {
         String openId;
         if (props.wechatConfigured()) openId = wechat.openId(code);
-        else if (props.wechatDevLogin && devId != null && devId.matches("[A-Za-z0-9_-]{8,64}")) openId = "dev:" + devId;
+        else if (trial(devId)) openId = "dev:" + devId.substring(props.wechatTrialKey.length() + 1);
         else throw new ApiException(503, "WECHAT_UNAVAILABLE", "微信登录服务暂不可用");
         db.update("INSERT INTO hw_user(open_id) VALUES (?) ON DUPLICATE KEY UPDATE last_seen_at=NOW()", openId);
         long uid = Db.num(db.must("用户", "SELECT id FROM hw_user WHERE open_id=?", openId).get("id"));
@@ -44,6 +44,13 @@ public class MpAuth implements HandlerInterceptor {
         String token = HexFormat.of().formatHex(b);
         db.update("INSERT INTO hw_session(token_hash,user_id,expires_at) VALUES (?,?,?)", hash(token), uid, LocalDateTime.now().plusDays(DAYS));
         return Map.of("token", token);
+    }
+
+    /** 试用：设备号形如「口令-随机串」，口令不对进不来。 */
+    private boolean trial(String devId) {
+        String k = props.wechatTrialKey;
+        if (k == null || k.isBlank() || devId == null || !devId.startsWith(k + "-")) return false;
+        return devId.substring(k.length() + 1).matches("[A-Za-z0-9-]{8,60}");
     }
 
     @Override

@@ -109,7 +109,7 @@ public class Grader {
         return new Item(seq, text(n, "no", 40), stem, student, answer, verdict, box, text(n, "note", 500));
     }
 
-    public List<Explain> explain(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId) {
+    public List<Explain> explain(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, int timeoutSeconds) {
         try {
             List<Map<String, Object>> in = new ArrayList<>();
             for (Item i : items) {
@@ -122,7 +122,7 @@ public class Grader {
                 in.add(m);
             }
             JsonNode r = ai.json("explain", Prompts.VERSION, Prompts.render("explain", Map.of("grade", Prompts.grade(grade),
-                    "subject", subject, "items", mapper.writeValueAsString(in))), jpeg, pageId, 120, 12000);
+                    "subject", subject, "items", mapper.writeValueAsString(in))), jpeg, pageId, timeoutSeconds, 12000);
             List<Explain> out = new ArrayList<>();
             for (JsonNode n : r.path("items")) {
                 String v = n.path("verdict").asText("unsure");

@@ -5,6 +5,8 @@ server:
   servlet.session: { timeout: 12h, cookie: { http-only: true, same-site: lax } }
 spring:
   application.name: homework-api
+  # 密钥以文件挂载：文件名就是配置项名，如 homework.ai.api-key；优先于环境变量
+  config.import: "optional:configtree:${HOMEWORK_SECRETS_DIR:/run/homework-secrets}/"
   datasource:
     url: jdbc:mysql://${HOMEWORK_DB_HOST:127.0.0.1}:${HOMEWORK_DB_PORT:3306}/${HOMEWORK_DB_NAME:homework}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true
     username: ${HOMEWORK_DB_USER:homework}
@@ -18,7 +20,8 @@ management:
 homework:
   data-dir: ${HOMEWORK_DATA_DIR:./data}
   admin-password: ${HOMEWORK_ADMIN_PASSWORD:}
-  admin-static-dir: ${HOMEWORK_ADMIN_STATIC_DIR:}
+  # 静态目录，下面的 admin/ 是后台，try/ 是试用网页（正式环境不放）
+  static-dir: ${HOMEWORK_STATIC_DIR:}
   # 图片地址签名密钥，≥32 字符；不配则每次启动随机生成（重启后旧地址失效，会自动换新地址）
   file-secret: ${HOMEWORK_FILE_SECRET:}
   daily-pages: ${HOMEWORK_DAILY_PAGES:30}
@@ -33,6 +36,7 @@ homework:
   wechat:
     app-id: ${HOMEWORK_WECHAT_APP_ID:}
     app-secret: ${HOMEWORK_WECHAT_APP_SECRET:}
-    dev-login: ${HOMEWORK_WECHAT_DEV_LOGIN:false}
+    # 没有正式 AppID 时的试用口令；配了 app-id 和 app-secret 就自动失效。留空 = 关闭
+    trial-key: ${HOMEWORK_WECHAT_TRIAL_KEY:}
   log:
     dir: ${HOMEWORK_LOG_DIR:./logs}

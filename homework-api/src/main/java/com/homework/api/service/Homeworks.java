@@ -241,7 +241,7 @@ public class Homeworks {
         useExtra(uid);
         Grader.Item it = toItem(r);
         try {
-            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")));
+            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")), 80);
             if (out.isEmpty()) throw new AiException("empty");
             applyExplain(id, out.get(0), Db.s(r.get("verdict")));
         } catch (AiException e) {

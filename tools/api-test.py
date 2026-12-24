@@ -34,10 +34,11 @@ def eq(what, got, want):
     print("✓", what)
 
 
-def user(): return req("POST", "/api/mp/auth/login", {"code": "", "devId": "test-" + uuid.uuid4().hex[:12]})[1]["token"]
+def user(): return req("POST", "/api/mp/auth/login", {"code": "", "devId": "dev-test-" + uuid.uuid4().hex[:12]})[1]["token"]
 
 
 a, b = user(), user()
+eq("口令不对进不来", req("POST", "/api/mp/auth/login", {"code": "", "devId": "guess-" + uuid.uuid4().hex[:12]})[0], 503)
 eq("没登录不能看", req("GET", "/api/mp/me")[0], 401)
 eq("乱填登录态", req("GET", "/api/mp/me", token="0" * 64)[0], 401)
 eq("库里不存登录态原文", sql(f"select count(*) from hw_session where token_hash='{a}'"), "0")
@@ -82,6 +83,8 @@ r = req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "wrong"}, a)[1]
 eq("改回错：回到错题本，撤销反馈", (r["verdict"], r["mistakeId"] is not None, sql(f"select count(*) from hw_feedback where item_id={ids[0]}")), ("wrong", True, "0"))
 eq("乱填判定", req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "blank"}, a)[0], 400)
 eq("不能划掉别人的错题", req("PUT", f"/api/mp/mistakes/{r['mistakeId']}", {"mastered": True}, b)[0], 404)
+eq("不存在的地址", req("GET", "/nothing")[0], 404)
+eq("编号乱填", req("GET", "/api/mp/items/abc", token=a)[0], 400)
 eq("后台要登录", req("GET", "/api/admin/overview")[0], 401)
 eq("后台反馈要登录", req("GET", "/api/admin/feedback")[0], 401)
 # 额度：每天 3 页

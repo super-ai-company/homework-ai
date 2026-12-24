@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """批改评测：把 tools/fixtures 的卷子走一遍真实接口，和标准答案逐题比。换模型前后都要跑。
-用法: python3 tools/eval.py [接口地址，默认 http://127.0.0.1:19130]
+用法: python3 tools/eval.py [接口地址，默认 http://127.0.0.1:19130] [试用口令]
 """
 import json, sys, time, urllib.request, uuid
 from pathlib import Path
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:19130"
+KEY = sys.argv[2] if len(sys.argv) > 2 else "dev"  # 试用口令
 FX = Path(__file__).parent / "fixtures"
 
 
@@ -33,7 +34,7 @@ def iou(a, b):
 
 
 def main():
-    token = call("POST", "/auth/login", {"code": "", "devId": "eval-" + uuid.uuid4().hex[:12]})["token"]
+    token = call("POST", "/auth/login", {"code": "", "devId": KEY + "-eval-" + uuid.uuid4().hex[:12]})["token"]
     bad = 0
     for f in sorted(FX.glob("*.jpg")):
         truth = json.loads(f.with_suffix(".json").read_text())
