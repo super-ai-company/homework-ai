@@ -9,3 +9,6 @@ data/
 *.key
 .DS_Store
 private.*.json
+
+# 真实孩子的作业照片只留本机，不进仓库
+tools/fixtures/real*.jpg

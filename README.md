@@ -11,7 +11,7 @@
 ## 本机开发
 ```bash
 tools/restart.sh                       # 需要 JDK 17、Maven、本机 MySQL；模型走内网网关
-python3 tools/eval.py                  # 三张卷子逐题对答案
+python3 tools/eval.py                  # 逐题对答案；真实作业照片 real1.jpg 只在本机，不进仓库
 HOMEWORK_DAILY_PAGES=3 tools/restart.sh && python3 tools/api-test.py
 (cd tools/preview && npm i) ; node tools/preview/server.mjs   # http://127.0.0.1:19140
 node tools/preview/flow.mjs /tmp/shots # 自动走完整流程并截图
