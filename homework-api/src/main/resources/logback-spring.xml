@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  红勾勾 日志规范（企业级）
+  - 每条日志都带 traceId（贯穿 小程序请求头 X-Trace-Id → 后端日志 → 响应 JSON traceId → 审计/AI 调用日志）、user（admin:用户名 / mp:用户id / -）、ip。
+  - 文件分流（目录由 homework.log.dir 或环境变量 HOMEWORK_LOG_DIR 决定，默认 ./logs），均按天+大小滚动、压缩、限总量：
+      app.log     应用主日志（INFO+，含业务事件）
+      error.log   仅 WARN/ERROR（含完整堆栈），告警/巡检只盯这一个
+      access.log  HTTP 访问日志（方法、路径、状态、耗时、用户、IP；不记录请求体/查询串/作业内容）
+      audit.log   业务审计
+      ai.log      模型调用（模型、耗时、状态码、token 用量；不记录作业内容）
+      app.json.log（profile=json 时）结构化 JSON，便于接入 ELK/Loki
+  - 隐私：任何日志均不得出现孩子作业内容、图片地址、token、密码、API Key。
+-->
+<configuration scan="false">
+    <springProperty scope="context" name="LOG_DIR" source="homework.log.dir" defaultValue="./logs"/>
+    <springProperty scope="context" name="APP_NAME" source="spring.application.name" defaultValue="homework-api"/>
+    <springProperty scope="context" name="LOG_LEVEL" source="homework.log.level" defaultValue="INFO"/>
+    <springProperty scope="context" name="MAX_HISTORY" source="homework.log.max-history-days" defaultValue="90"/>
+
+    <property name="PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [trace=%X{traceId:--}] [user=%X{user:--}] [ip=%X{ip:--}] %logger{36} - %msg%n%ex{full}"/>
+    <property name="SHORT_PATTERN"
+              value="%d{yyyy-MM-dd HH:mm:ss.SSS} [trace=%X{traceId:--}] [user=%X{user:--}] [ip=%X{ip:--}] %msg%n"/>
+
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder><pattern>${PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+
+    <appender name="APP_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/app.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/archive/app.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize><maxHistory>${MAX_HISTORY}</maxHistory><totalSizeCap>5GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+
+    <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/error.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter"><level>WARN</level></filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/archive/error.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize><maxHistory>${MAX_HISTORY}</maxHistory><totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+
+    <appender name="ACCESS_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/access.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/archive/access.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize><maxHistory>${MAX_HISTORY}</maxHistory><totalSizeCap>5GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${SHORT_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+
+    <appender name="AUDIT_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/audit.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/archive/audit.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize><maxHistory>365</maxHistory><totalSizeCap>5GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${SHORT_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+
+    <appender name="AI_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/ai.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/archive/ai.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>10MB</maxFileSize><maxHistory>${MAX_HISTORY}</maxHistory><totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder><pattern>${SHORT_PATTERN}</pattern><charset>UTF-8</charset></encoder>
+    </appender>
+
+    <!-- 异步写盘，discardingThreshold=0 表示不丢任何级别 -->
+    <appender name="ASYNC_APP" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>2048</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>false</neverBlock>
+        <appender-ref ref="APP_FILE"/>
+    </appender>
+    <appender name="ASYNC_ERROR" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>1024</queueSize><discardingThreshold>0</discardingThreshold>
+        <appender-ref ref="ERROR_FILE"/>
+    </appender>
+    <appender name="ASYNC_ACCESS" class="ch.qos.logback.classic.AsyncAppender">
+        <queueSize>4096</queueSize><discardingThreshold>0</discardingThreshold><neverBlock>true</neverBlock>
+        <appender-ref ref="ACCESS_FILE"/>
+    </appender>
+
+    <logger name="access" level="INFO" additivity="false"><appender-ref ref="ASYNC_ACCESS"/></logger>
+    <logger name="audit" level="INFO" additivity="false"><appender-ref ref="AUDIT_FILE"/><appender-ref ref="ASYNC_APP"/></logger>
+    <logger name="ai" level="INFO" additivity="false"><appender-ref ref="AI_FILE"/><appender-ref ref="ASYNC_APP"/></logger>
+    <logger name="com.homework" level="${LOG_LEVEL}"/>
+    <logger name="org.springframework.security" level="WARN"/>
+    <logger name="com.zaxxer.hikari" level="WARN"/>
+
+    <!-- JSON 结构化日志：启动参数 spring.profiles.active=json 启用（用 Spring Boot 内置 logstash 格式，无需额外依赖） -->
+    <springProfile name="json">
+        <appender name="JSON_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+            <file>${LOG_DIR}/app.json.log</file>
+            <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+                <fileNamePattern>${LOG_DIR}/archive/app.json.%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+                <maxFileSize>10MB</maxFileSize><maxHistory>${MAX_HISTORY}</maxHistory><totalSizeCap>5GB</totalSizeCap>
+            </rollingPolicy>
+            <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+                <format>logstash</format>
+            </encoder>
+        </appender>
+        <root level="INFO"><appender-ref ref="JSON_FILE"/></root>
+    </springProfile>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ASYNC_APP"/>
+        <appender-ref ref="ASYNC_ERROR"/>
+    </root>
+</configuration>

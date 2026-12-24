@@ -1,0 +1,219 @@
+package com.homework.api.ai;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.homework.api.common.Db;
+import com.homework.api.config.AppProps;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * 模型统一出口（OpenAI 兼容接口，换供应商只改配置）。
+ * 429/5xx 重试一次；连续失败 6 次熔断 30 秒；每次调用记耗时和用量，不记作业内容。
+ */
+@Component
+public class AiClient {
+    private static final Logger ailog = LoggerFactory.getLogger("ai");
+    private static final int BREAKER_THRESHOLD = 6;
+    private static final long BREAKER_MS = 30_000;
+
+    private final AppProps props;
+    private final ObjectMapper mapper;
+    private final Db db;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).version(HttpClient.Version.HTTP_1_1).build();
+    private final AtomicInteger failures = new AtomicInteger();
+    private final AtomicLong openUntil = new AtomicLong();
+
+    public AiClient(AppProps props, ObjectMapper mapper, Db db) {
+        this.props = props;
+        this.mapper = mapper;
+        this.db = db;
+    }
+
+    /** @param image 可为空；有图时用视觉模型 */
+    public JsonNode json(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
+        if (!props.aiConfigured()) throw new AiException("not_configured");
+        if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
+        String model = image != null ? props.visionModel : props.textModel();
+        long t0 = System.currentTimeMillis();
+        String err = "unknown";
+        int in = 0, out = 0;
+        try {
+            HttpRequest req = build(model, prompt, image, timeoutSeconds, maxTokens, false);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+                int code = res.statusCode();
+                if (code / 100 == 2) {
+                    JsonNode root = mapper.readTree(res.body());
+                    in += root.path("usage").path("prompt_tokens").asInt(0);
+                    out += root.path("usage").path("completion_tokens").asInt(0);
+                    JsonNode parsed = parse(root.path("choices").path(0).path("message").path("content").asText(""));
+                    if (parsed != null) {
+                        failures.set(0);
+                        record(purpose, model, version, pageId, true, "", t0, in, out);
+                        return parsed;
+                    }
+                    err = "bad_json";
+                    continue;
+                }
+                err = code == 401 || code == 403 ? "auth_" + code : code == 429 ? "rate_limited" : "http_" + code;
+                if (code != 429 && code / 100 != 5) break;
+                if (attempt == 0) Thread.sleep(1200);
+            }
+        } catch (HttpTimeoutException e) {
+            err = "timeout";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            err = "interrupted";
+        } catch (Exception e) {
+            err = "io_" + e.getClass().getSimpleName();
+        }
+        fail(err);
+        record(purpose, model, version, pageId, false, err, t0, in, out);
+        throw new AiException(err);
+    }
+
+    /**
+     * 流式：每收到一段就把「到目前为止的全文」交给 onText。没开始输出前的 429/5xx 重试一次，开始后失败直接抛出，由任务队列整页重来。
+     * 总时限由看门狗断开，防止上游卡住占着线程。
+     */
+    public void stream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Consumer<CharSequence> onText) {
+        if (!props.aiConfigured()) throw new AiException("not_configured");
+        if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
+        String model = props.visionModel;
+        long t0 = System.currentTimeMillis();
+        String err = "unknown";
+        int in = 0, out = 0;
+        var timedOut = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            HttpRequest req = build(model, prompt, image, timeoutSeconds, maxTokens, true);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                var res = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+                int code = res.statusCode();
+                if (code / 100 != 2) {
+                    res.body().close();
+                    err = code == 401 || code == 403 ? "auth_" + code : code == 429 ? "rate_limited" : "http_" + code;
+                    if (code != 429 && code / 100 != 5) break;
+                    if (attempt == 0) Thread.sleep(1200);
+                    continue;
+                }
+                var body = res.body();
+                var dog = WATCHDOG.schedule(() -> { timedOut.set(true); try { body.close(); } catch (Exception ignored) { } },
+                        Math.max(5000, timeoutSeconds * 1000L - (System.currentTimeMillis() - t0)), java.util.concurrent.TimeUnit.MILLISECONDS);
+                StringBuilder all = new StringBuilder();
+                String finish = "";
+                try (var br = new java.io.BufferedReader(new java.io.InputStreamReader(body, java.nio.charset.StandardCharsets.UTF_8))) {
+                    for (String line; (line = br.readLine()) != null; ) {
+                        if (!line.startsWith("data:")) continue;
+                        String d = line.substring(5).trim();
+                        if (d.isEmpty()) continue;
+                        if (d.equals("[DONE]")) break;
+                        JsonNode n = mapper.readTree(d);
+                        in = n.path("usage").path("prompt_tokens").asInt(in);
+                        out = n.path("usage").path("completion_tokens").asInt(out);
+                        JsonNode c = n.path("choices").path(0);
+                        if (c.path("finish_reason").isTextual()) finish = c.path("finish_reason").asText();
+                        String delta = c.path("delta").path("content").asText("");
+                        if (delta.isEmpty()) continue;
+                        all.append(delta);
+                        onText.accept(all);
+                    }
+                } finally {
+                    dog.cancel(false);
+                }
+                if (timedOut.get()) { err = "timeout"; break; }
+                if (all.isEmpty()) { err = "empty"; continue; }
+                if (finish.equals("length") || all.lastIndexOf("}") < all.lastIndexOf("]")) { err = "truncated"; break; }
+                failures.set(0);
+                record(purpose, model, version, pageId, true, "", t0, in, out);
+                return;
+            }
+        } catch (HttpTimeoutException e) {
+            err = "timeout";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            err = "interrupted";
+        } catch (java.io.IOException e) {
+            err = timedOut.get() ? "timeout" : "io_" + e.getClass().getSimpleName();
+        } catch (RuntimeException e) {
+            throw e; // 落库等自身错误，不算模型故障
+        } catch (Exception e) {
+            err = "io_" + e.getClass().getSimpleName();
+        }
+        fail(err);
+        record(purpose, model, version, pageId, false, err, t0, in, out);
+        throw new AiException(err);
+    }
+
+    private static final java.util.concurrent.ScheduledExecutorService WATCHDOG = java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "ai-watchdog");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private void fail(String err) {
+        if (failures.incrementAndGet() < BREAKER_THRESHOLD) return;
+        openUntil.set(System.currentTimeMillis() + BREAKER_MS);
+        failures.set(0);
+        ailog.error("模型连续失败，暂停 {} 秒 lastError={}", BREAKER_MS / 1000, err);
+    }
+
+    private HttpRequest build(String model, String prompt, byte[] image, int timeoutSeconds, int maxTokens, boolean stream) throws Exception {
+        List<Map<String, Object>> content = new ArrayList<>();
+        if (image != null) content.add(Map.of("type", "image_url", "image_url",
+                Map.of("url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image))));
+        content.add(Map.of("type", "text", "text", prompt));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("messages", List.of(Map.of("role", "user", "content", content)));
+        body.put("max_tokens", maxTokens);
+        if (stream) {
+            body.put("stream", true);
+            body.put("stream_options", Map.of("include_usage", true));
+        }
+        return HttpRequest.newBuilder(URI.create(props.aiBaseUrl.replaceAll("/+$", "") + "/chat/completions"))
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .header("Authorization", "Bearer " + props.aiApiKey)
+                .header("Content-Type", "application/json")
+                .header("User-Agent", "homework-api/1.0")
+                .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(body)))
+                .build();
+    }
+
+    /** 模型常在 JSON 外包 ``` 或多说一句，只取最外层大括号。 */
+    JsonNode parse(String text) {
+        int a = text.indexOf('{'), b = text.lastIndexOf('}');
+        if (a < 0 || b <= a) return null;
+        try {
+            return mapper.readTree(text.substring(a, b + 1));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void record(String purpose, String model, String version, Long pageId, boolean ok, String err, long t0, int in, int out) {
+        int ms = (int) (System.currentTimeMillis() - t0);
+        ailog.info("模型调用 purpose={} v={} model={} page={} ok={} err={} ms={} in={} out={}", purpose, version, model, pageId, ok, err, ms, in, out);
+        try {
+            db.update("INSERT INTO hw_ai_call(purpose,model,prompt_version,page_id,ok,error_type,ms,prompt_tokens,completion_tokens) VALUES (?,?,?,?,?,?,?,?,?)",
+                    purpose, model, version, pageId, ok, err, ms, in, out);
+        } catch (Exception e) {
+            ailog.warn("模型用量落库失败 {}", e.toString());
+        }
+    }
+}

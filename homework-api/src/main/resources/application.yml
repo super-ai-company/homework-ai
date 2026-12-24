@@ -1,0 +1,38 @@
+# 不放任何密钥；全部由环境变量注入（样例见 deploy/.env.example）
+server:
+  port: ${HOMEWORK_PORT:19130}
+  forward-headers-strategy: native
+  servlet.session: { timeout: 12h, cookie: { http-only: true, same-site: lax } }
+spring:
+  application.name: homework-api
+  datasource:
+    url: jdbc:mysql://${HOMEWORK_DB_HOST:127.0.0.1}:${HOMEWORK_DB_PORT:3306}/${HOMEWORK_DB_NAME:homework}?useUnicode=true&characterEncoding=utf8&connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false&rewriteBatchedStatements=true
+    username: ${HOMEWORK_DB_USER:homework}
+    password: ${HOMEWORK_DB_PASSWORD:}
+    hikari: { maximum-pool-size: 12 }
+  jackson: { time-zone: Asia/Shanghai }
+  servlet.multipart: { max-file-size: 12MB, max-request-size: 13MB }
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.show-details: never
+homework:
+  data-dir: ${HOMEWORK_DATA_DIR:./data}
+  admin-password: ${HOMEWORK_ADMIN_PASSWORD:}
+  admin-static-dir: ${HOMEWORK_ADMIN_STATIC_DIR:}
+  # 图片地址签名密钥，≥32 字符；不配则每次启动随机生成（重启后旧地址失效，会自动换新地址）
+  file-secret: ${HOMEWORK_FILE_SECRET:}
+  daily-pages: ${HOMEWORK_DAILY_PAGES:30}
+  worker-threads: ${HOMEWORK_WORKER_THREADS:3}
+  image-keep-days: ${HOMEWORK_IMAGE_KEEP_DAYS:180}
+  ai:
+    base-url: ${HOMEWORK_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
+    api-key: ${HOMEWORK_AI_API_KEY:}
+    vision-model: ${HOMEWORK_AI_VISION_MODEL:qwen3-vl-plus}
+    text-model: ${HOMEWORK_AI_TEXT_MODEL:}
+    provider-name: ${HOMEWORK_AI_PROVIDER_NAME:通义千问}
+  wechat:
+    app-id: ${HOMEWORK_WECHAT_APP_ID:}
+    app-secret: ${HOMEWORK_WECHAT_APP_SECRET:}
+    dev-login: ${HOMEWORK_WECHAT_DEV_LOGIN:false}
+  log:
+    dir: ${HOMEWORK_LOG_DIR:./logs}

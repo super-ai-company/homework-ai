@@ -1,0 +1,325 @@
+package com.homework.api.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.homework.api.ai.AiException;
+import com.homework.api.ai.Grader;
+import com.homework.api.common.ApiException;
+import com.homework.api.common.Db;
+import com.homework.api.config.AppProps;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** 小程序业务。每个查询都带 user_id，查不到一律「不存在」，不暴露别人的数据是否存在。 */
+@Service
+public class Homeworks {
+    public static final int MAX_PAGES = 6;
+    private static final int MAX_CHILDREN = 5;
+    private static final int DAILY_EXTRAS = 60;
+    private final Db db;
+    private final Images images;
+    private final Grader grader;
+    private final AppProps props;
+    private final ObjectMapper mapper;
+
+    public Homeworks(Db db, Images images, Grader grader, AppProps props, ObjectMapper mapper) {
+        this.db = db;
+        this.images = images;
+        this.grader = grader;
+        this.props = props;
+        this.mapper = mapper;
+    }
+
+    // ------------------------------------------------------------ 我和孩子
+
+    public Map<String, Object> me(long uid) {
+        var u = db.one("SELECT pages FROM hw_usage WHERE user_id=? AND day=?", uid, LocalDate.now().toString());
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("children", db.list("SELECT c.id,c.name,c.grade,(SELECT COUNT(*) FROM hw_homework h WHERE h.child_id=c.id AND h.submitted=1) homeworks,"
+                + "(SELECT COUNT(*) FROM hw_mistake k WHERE k.child_id=c.id AND k.mastered=0) mistakes FROM hw_child c WHERE c.user_id=? ORDER BY c.id", uid));
+        m.put("dailyPages", props.dailyPages);
+        m.put("usedPages", u == null ? 0 : Db.i(u.get("pages")));
+        return m;
+    }
+
+    public Map<String, Object> saveChild(long uid, Long id, String name, int grade) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty() || n.length() > 10) throw ApiException.bad("NAME_INVALID", "称呼请填 1 到 10 个字");
+        if (grade < 1 || grade > 9) throw ApiException.bad("GRADE_INVALID", "请选择年级");
+        if (id == null) {
+            if (db.count("SELECT COUNT(*) FROM hw_child WHERE user_id=?", uid) >= MAX_CHILDREN) throw ApiException.bad("TOO_MANY", "最多添加 " + MAX_CHILDREN + " 个孩子");
+            id = db.insert("INSERT INTO hw_child(user_id,name,grade) VALUES (?,?,?)", uid, n, grade);
+        } else {
+            child(uid, id);
+            db.update("UPDATE hw_child SET name=?,grade=? WHERE id=?", n, grade, id);
+        }
+        return db.must("孩子", "SELECT id,name,grade FROM hw_child WHERE id=?", id);
+    }
+
+    public void deleteChild(long uid, long id) {
+        child(uid, id);
+        List<String> keys = keys("SELECT p.image_key FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE h.child_id=?", id);
+        db.update("DELETE FROM hw_child WHERE id=? AND user_id=?", id, uid);
+        keys.forEach(images::delete);
+    }
+
+    /** 注销：用户名下所有记录随外键级联删除，照片一起删。 */
+    public void deleteAccount(long uid) {
+        List<String> keys = keys("SELECT image_key FROM hw_page WHERE user_id=?", uid);
+        db.update("DELETE FROM hw_user WHERE id=?", uid);
+        keys.forEach(images::delete);
+    }
+
+    private Map<String, Object> child(long uid, long id) { return db.must("孩子", "SELECT * FROM hw_child WHERE id=? AND user_id=?", id, uid); }
+    private List<String> keys(String sql, Object... a) { return db.list(sql, a).stream().map(r -> Db.s(r.get("imageKey"))).toList(); }
+
+    // ------------------------------------------------------------ 作业
+
+    public Map<String, Object> create(long uid, long childId) {
+        var c = child(uid, childId);
+        if (usedPages(uid) >= props.dailyPages) throw quota();
+        return Map.of("id", db.insert("INSERT INTO hw_homework(user_id,child_id,grade) VALUES (?,?,?)", uid, childId, Db.i(c.get("grade"))));
+    }
+
+    public Map<String, Object> addPage(long uid, long hid, int pageNo, byte[] raw) {
+        var h = homework(uid, hid);
+        if (Db.b(h.get("submitted"))) throw ApiException.bad("SUBMITTED", "这次作业已经提交了");
+        if (pageNo < 1 || pageNo > MAX_PAGES) throw ApiException.bad("PAGE_INVALID", "一次最多 " + MAX_PAGES + " 页");
+        var s = images.save(raw);
+        var old = db.one("SELECT image_key FROM hw_page WHERE homework_id=? AND page_no=?", hid, pageNo);
+        try { // 断网重传同一页时覆盖
+            db.update("INSERT INTO hw_page(homework_id,user_id,page_no,image_key,width,height) VALUES (?,?,?,?,?,?) "
+                    + "ON DUPLICATE KEY UPDATE image_key=VALUES(image_key),width=VALUES(width),height=VALUES(height)", hid, uid, pageNo, s.key(), s.width(), s.height());
+        } catch (RuntimeException e) {
+            images.delete(s.key());
+            throw e;
+        }
+        if (old != null) images.delete(Db.s(old.get("imageKey")));
+        return Map.of("pageNo", pageNo);
+    }
+
+    @Transactional
+    public void submit(long uid, long hid) {
+        var h = db.must("作业", "SELECT * FROM hw_homework WHERE id=? AND user_id=? FOR UPDATE", hid, uid);
+        if (Db.b(h.get("submitted"))) return; // 重复点提交不重复扣额度
+        int n = (int) db.count("SELECT COUNT(*) FROM hw_page WHERE homework_id=?", hid);
+        if (n == 0) throw ApiException.bad("NO_PAGE", "还没有照片");
+        String day = LocalDate.now().toString();
+        db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE pages=pages", uid, day);
+        if (db.update("UPDATE hw_usage SET pages=pages+? WHERE user_id=? AND day=? AND pages+?<=?", n, uid, day, n, props.dailyPages) == 0) throw quota();
+        db.update("UPDATE hw_homework SET submitted=1 WHERE id=?", hid);
+        db.update("UPDATE hw_page SET status='pending' WHERE homework_id=?", hid);
+    }
+
+    private int usedPages(long uid) {
+        var u = db.one("SELECT pages FROM hw_usage WHERE user_id=? AND day=?", uid, LocalDate.now().toString());
+        return u == null ? 0 : Db.i(u.get("pages"));
+    }
+    private ApiException quota() { return new ApiException(429, "QUOTA", "今天已经批改 " + props.dailyPages + " 页，明天再来吧"); }
+
+    public List<Map<String, Object>> list(long uid, long childId, long before) {
+        var rows = db.list("SELECT h.id,h.subject,h.title,h.created_at,"
+                + "COUNT(DISTINCT p.id) pages,"
+                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.status='failed') failed, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
+                + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT 20",
+                uid, childId, before <= 0 ? Long.MAX_VALUE : before);
+        for (var r : rows) {
+            r.put("counts", counts(Db.num(r.get("id"))));
+            r.put("image", images.url(Db.s(r.remove("imageKey"))));
+        }
+        return rows;
+    }
+
+    private Map<String, Object> counts(long hid) {
+        Map<String, Object> m = new LinkedHashMap<>(Map.of("correct", 0L, "wrong", 0L, "blank", 0L, "unsure", 0L));
+        db.list("SELECT verdict,COUNT(*) n FROM hw_item WHERE homework_id=? GROUP BY verdict", hid).forEach(r -> m.put(Db.s(r.get("verdict")), r.get("n")));
+        return m;
+    }
+
+    public Map<String, Object> get(long uid, long hid) {
+        var h = homework(uid, hid);
+        Map<String, Object> m = new LinkedHashMap<>();
+        for (String k : List.of("id", "childId", "grade", "subject", "title", "createdAt")) m.put(k, h.get(k));
+        m.put("counts", counts(hid));
+        var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
+        var items = db.list("SELECT id,page_id,seq,no,stem,student,answer,verdict,x0,y0,x1,y1,note,cause,hint,knowledge,user_fixed FROM hw_item WHERE homework_id=? ORDER BY page_id,seq", hid);
+        for (var p : pages) {
+            p.put("image", images.url(Db.s(p.remove("imageKey"))));
+            boolean settled = "done".equals(p.get("status"));
+            p.put("items", items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).map(Homeworks::hideBlankAnswer)
+                    // 复核没做完之前，有疑问的只说「核对中」，不先冤枉孩子
+                    .peek(i -> { if (!settled && !"correct".equals(i.get("verdict")) && !Db.b(i.get("userFixed"))) { i.put("verdict", "checking"); i.put("answer", ""); } }).toList());
+        }
+        m.put("pages", pages);
+        return m;
+    }
+
+    /** 没写的题不给答案：我们批改作业，不代写作业。 */
+    private static Map<String, Object> hideBlankAnswer(Map<String, Object> i) {
+        if ("blank".equals(i.get("verdict"))) { i.put("answer", ""); i.put("note", ""); i.put("steps", List.of()); }
+        return i;
+    }
+
+    public void retry(long uid, long pageId) {
+        var p = db.must("作业页", "SELECT id,status FROM hw_page WHERE id=? AND user_id=?", pageId, uid);
+        if (!"failed".equals(p.get("status"))) return;
+        db.update("UPDATE hw_page SET status='pending',attempts=0,error_code='',claimed_at=NULL WHERE id=? AND status='failed'", pageId);
+    }
+
+    public void delete(long uid, long hid) {
+        homework(uid, hid);
+        List<String> keys = keys("SELECT image_key FROM hw_page WHERE homework_id=?", hid);
+        db.update("DELETE FROM hw_homework WHERE id=? AND user_id=?", hid, uid);
+        keys.forEach(images::delete);
+    }
+
+    private Map<String, Object> homework(long uid, long id) { return db.must("作业", "SELECT * FROM hw_homework WHERE id=? AND user_id=?", id, uid); }
+
+    // ------------------------------------------------------------ 单题
+
+    private Map<String, Object> itemRow(long uid, long id) {
+        return db.must("题目", "SELECT i.*,h.child_id,h.grade,h.subject,p.image_key,p.explained page_explained,p.status page_status FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id "
+                + "JOIN hw_page p ON p.id=i.page_id WHERE i.id=? AND i.user_id=?", id, uid);
+    }
+
+    public Map<String, Object> item(long uid, long id) {
+        var r = itemRow(uid, id);
+        int y0 = Db.i(r.get("y0")), y1 = Db.i(r.get("y1"));
+        String key = Db.s(r.remove("imageKey"));
+        r.put("steps", steps(r.get("steps")));
+        r.put("strip", images.stripUrl(key, y0, y1));
+        int top = Images.stripTop(y0), span = Images.stripBottom(y1) - top;
+        r.put("stripBox", List.of(r.get("x0"), (y0 - top) * 1000 / span, r.get("x1"), (y1 - top) * 1000 / span)); // 作答位置在截图里的千分比
+        r.put("explaining", "explaining".equals(r.remove("pageStatus")));
+        r.remove("pageExplained");
+        r.remove("userId");
+        var k = db.one("SELECT id,mastered FROM hw_mistake WHERE item_id=?", id);
+        r.put("mistakeId", k == null ? null : k.get("id"));
+        r.put("mastered", k != null && Db.b(k.get("mastered")));
+        r.put("practices", db.list("SELECT id,stem,answer,steps FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().peek(p -> p.put("steps", steps(p.get("steps")))).toList());
+        return hideBlankAnswer(r);
+    }
+
+    private List<?> steps(Object json) {
+        try {
+            return json == null ? List.of() : mapper.readValue(json.toString(), List.class);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return List.of();
+        }
+    }
+
+    /** 家长改判：立即生效，错题本同步，后台能看到。 */
+    @Transactional
+    public Map<String, Object> fix(long uid, long id, String verdict) {
+        if (verdict == null || !Set.of("correct", "wrong").contains(verdict)) throw ApiException.bad("VERDICT_INVALID", "请选择对或错");
+        var r = itemRow(uid, id);
+        String now = Db.s(r.get("verdict"));
+        if (!now.equals(verdict)) {
+            db.update("UPDATE hw_item SET verdict=?,user_fixed=1 WHERE id=?", verdict, id);
+            if (verdict.equals("wrong")) addMistake(r);
+            else db.update("DELETE FROM hw_mistake WHERE item_id=?", id);
+            if (!Db.s(r.get("aiVerdict")).equals(verdict)) {
+                db.update("DELETE FROM hw_feedback WHERE item_id=? AND kind='verdict'", id);
+                db.update("INSERT INTO hw_feedback(user_id,item_id,kind,ai_verdict,user_verdict) VALUES (?,?,'verdict',?,?)", uid, id, r.get("aiVerdict"), verdict);
+            } else db.update("DELETE FROM hw_feedback WHERE item_id=? AND kind='verdict' AND handled=0", id);
+        }
+        return item(uid, id);
+    }
+
+    private void addMistake(Map<String, Object> r) {
+        db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) VALUES (?,?,?,?,?)",
+                r.get("userId"), r.get("childId"), r.get("id"), r.get("subject"), r.get("knowledge"));
+    }
+
+    /** 讲解没生成（模型当时失败，或家长把「对」改成「错」）时补一次。 */
+    public Map<String, Object> explain(long uid, long id) {
+        var r = itemRow(uid, id);
+        if (!Db.s(r.get("cause")).isEmpty() || "explaining".equals(r.get("pageStatus"))) return item(uid, id);
+        useExtra(uid);
+        Grader.Item it = toItem(r);
+        try {
+            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")));
+            if (out.isEmpty()) throw new AiException("empty");
+            applyExplain(id, out.get(0), Db.s(r.get("verdict")));
+        } catch (AiException e) {
+            throw busy();
+        }
+        return item(uid, id);
+    }
+
+    static Grader.Item toItem(Map<String, Object> r) {
+        return new Grader.Item(Db.i(r.get("seq")), Db.s(r.get("no")), Db.s(r.get("stem")), Db.s(r.get("student")), Db.s(r.get("answer")), Db.s(r.get("verdict")),
+                new int[]{Db.i(r.get("x0")), Db.i(r.get("y0")), Db.i(r.get("x1")), Db.i(r.get("y1"))}, Db.s(r.get("note")));
+    }
+
+    void applyExplain(long itemId, Grader.Explain e, String verdict) {
+        String student = verdict.equals("blank") ? "" : e.student();
+        try {
+            db.update("UPDATE hw_item SET verdict=IF(user_fixed=1,verdict,?),ai_verdict=IF(user_fixed=1,ai_verdict,?),student=IF(?='',student,?),answer=IF(?='',answer,?),error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=?",
+                    verdict, verdict, student, student, e.answer(), e.answer(), e.errorType(), e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), itemId);
+            db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), itemId);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException x) {
+            throw new IllegalStateException(x);
+        }
+    }
+
+    public Map<String, Object> practice(long uid, long id) {
+        var r = itemRow(uid, id);
+        if (!"wrong".equals(r.get("verdict"))) throw ApiException.bad("NOT_WRONG", "这道题不在错题里");
+        var used = db.list("SELECT stem FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().map(x -> Db.s(x.get("stem"))).toList();
+        if (used.size() >= 5) throw ApiException.bad("PRACTICE_MAX", "这道题已经练了 5 次，换一道吧");
+        useExtra(uid);
+        try {
+            var p = grader.practice(Db.i(r.get("grade")), Db.s(r.get("subject")), Db.s(r.get("stem")), Db.s(r.get("answer")), Db.s(r.get("knowledge")), used);
+            long pid = db.insert("INSERT INTO hw_practice(item_id,user_id,stem,answer,steps) VALUES (?,?,?,?,?)", id, uid, p.stem(), p.answer(), mapper.writeValueAsString(p.steps()));
+            return Map.of("id", pid, "stem", p.stem(), "answer", p.answer(), "steps", p.steps());
+        } catch (AiException | com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw busy();
+        }
+    }
+
+    private void useExtra(long uid) {
+        String day = LocalDate.now().toString();
+        db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE extras=extras", uid, day);
+        if (db.update("UPDATE hw_usage SET extras=extras+1 WHERE user_id=? AND day=? AND extras<?", uid, day, DAILY_EXTRAS) == 0)
+            throw new ApiException(429, "QUOTA", "今天练得够多了，明天继续");
+    }
+    private static ApiException busy() { return new ApiException(503, "AI_BUSY", "老师正忙，请过一会儿再试"); }
+
+    // ------------------------------------------------------------ 错题本
+
+    public Map<String, Object> mistakes(long uid, long childId, String subject, String knowledge, boolean mastered, long before) {
+        child(uid, childId);
+        List<Object> a = new ArrayList<>(List.of(uid, childId, mastered, before <= 0 ? Long.MAX_VALUE : before));
+        String where = "";
+        if (subject != null && !subject.isBlank()) { where += " AND k.subject=?"; a.add(subject); }
+        if (knowledge != null && !knowledge.isBlank()) { where += " AND k.knowledge=?"; a.add(knowledge); }
+        var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key "
+                + "FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id WHERE k.user_id=? AND k.child_id=? AND k.mastered=? AND k.id<?" + where + " ORDER BY k.id DESC LIMIT 20", a.toArray());
+        for (var r : rows) r.put("strip", images.stripUrl(Db.s(r.remove("imageKey")), Db.i(r.get("y0")), Db.i(r.get("y1"))));
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("list", rows);
+        m.put("subjects", db.list("SELECT subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 GROUP BY subject ORDER BY n DESC", childId));
+        m.put("weak", db.list("SELECT knowledge,subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 AND knowledge<>'' GROUP BY knowledge,subject ORDER BY n DESC,knowledge LIMIT 6", childId));
+        m.put("open", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=0", childId));
+        m.put("mastered", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=1", childId));
+        return m;
+    }
+
+    public void master(long uid, long id, boolean mastered) {
+        if (db.update("UPDATE hw_mistake SET mastered=?,mastered_at=IF(?,NOW(),NULL) WHERE id=? AND user_id=?", mastered, mastered, id, uid) == 0) throw ApiException.notFound("错题不存在");
+    }
+
+    public void feedback(long uid, String content) {
+        String c = content == null ? "" : content.trim();
+        if (c.length() < 2 || c.length() > 500) throw ApiException.bad("CONTENT_INVALID", "请写 2 到 500 个字");
+        if (db.count("SELECT COUNT(*) FROM hw_feedback WHERE user_id=? AND kind='suggest' AND created_at>NOW()-INTERVAL 1 DAY", uid) >= 10) throw new ApiException(429, "TOO_MANY", "今天已经提了很多条，我们会尽快看");
+        db.update("INSERT INTO hw_feedback(user_id,kind,content) VALUES (?,'suggest',?)", uid, c);
+    }
+}

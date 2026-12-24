@@ -1,0 +1,31 @@
+package com.homework.api.config;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+@Component
+public class AppProps {
+    @Value("${homework.data-dir:./data}") public String dataDir;
+    @Value("${homework.admin-password:}") public String adminPassword;
+    @Value("${homework.admin-static-dir:}") public String adminStaticDir;
+    @Value("${homework.file-secret:}") public String fileSecret;
+    @Value("${homework.daily-pages:30}") public int dailyPages;
+    @Value("${homework.worker-threads:3}") public int workerThreads;
+    @Value("${homework.image-keep-days:180}") public int imageKeepDays;
+
+    @Value("${homework.ai.base-url:}") public String aiBaseUrl;
+    @Value("${homework.ai.api-key:}") public String aiApiKey;
+    @Value("${homework.ai.vision-model:}") public String visionModel;
+    @Value("${homework.ai.text-model:}") public String textModel;
+    @Value("${homework.ai.provider-name:}") public String providerName;
+
+    @Value("${homework.wechat.app-id:}") public String wechatAppId;
+    @Value("${homework.wechat.app-secret:}") public String wechatAppSecret;
+    @Value("${homework.wechat.dev-login:false}") public boolean wechatDevLogin;
+
+    public boolean aiConfigured() { return !blank(aiApiKey) && !blank(aiBaseUrl) && !blank(visionModel); }
+    public boolean wechatConfigured() { return !blank(wechatAppId) && !blank(wechatAppSecret); }
+    /** 没单独配文本模型时，出练习题也用视觉模型。 */
+    public String textModel() { return blank(textModel) ? visionModel : textModel; }
+    private static boolean blank(String s) { return s == null || s.isBlank(); }
+}
