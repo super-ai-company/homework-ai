@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """批改评测：把 tools/fixtures 的卷子走一遍真实接口，和标准答案逐题比。换模型前后都要跑。
-用法: python3 tools/eval.py [接口地址，默认 http://127.0.0.1:19130] [试用口令] [只测哪几张，逗号分隔]
+用法: python3 tools/eval.py [接口地址] [--only math,real1]
+  本机默认 http://127.0.0.1:19130，不用口令；测远端时试用口令从标准输入读，不放命令行：
+  ssh <服务器> 'cat <密钥目录>/homework.wechat.trial-key' | python3 tools/eval.py https://homework.xmanx.com
 """
-import json, sys, time, urllib.request, uuid
+import argparse, json, sys, time, urllib.request, uuid
 from pathlib import Path
 
-BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:19130"
-KEY = sys.argv[2] if len(sys.argv) > 2 else "dev"  # 试用口令
+ap = argparse.ArgumentParser()
+ap.add_argument("base", nargs="?", default="http://127.0.0.1:19130")
+ap.add_argument("--only", default="", help="只测哪几张，逗号分隔")
+A = ap.parse_args()
+BASE = A.base.rstrip("/")
+LOCAL = BASE.startswith(("http://127.0.0.1", "http://localhost"))
+if not LOCAL and sys.stdin.isatty(): sys.exit("测远端要从标准输入给试用口令，用法见文件开头")
+KEY = "dev" if LOCAL else sys.stdin.readline().strip()
+if not KEY: sys.exit("标准输入里没有口令")
 FX = Path(__file__).parent / "fixtures"
 
 
@@ -37,7 +46,7 @@ def main():
     token = call("POST", "/auth/login", {"code": "", "devId": KEY + "-eval-" + uuid.uuid4().hex[:12]})["token"]
     bad = 0
     for f in sorted(FX.glob("*.jpg")):
-        if len(sys.argv) > 3 and f.stem not in sys.argv[3].split(","): continue
+        if A.only and f.stem not in A.only.split(","): continue
         truth = json.loads(f.with_suffix(".json").read_text())
         meta = truth if isinstance(truth, dict) else {"grade": 3, "items": truth}
         kid = call("POST", "/children", {"name": f.stem[:10], "grade": meta["grade"]}, token)["id"]
@@ -68,6 +77,7 @@ def main():
             print("    标准答案", len(meta["items"]), "题")
         for i in items:
             if i["verdict"] != "correct": print("   ", i["verdict"], i["no"], i["stem"][:22], "| 写", i["student"][:20], "| 应", i["answer"], "|", i["knowledge"], "|", i["cause"] or i["hint"])
+    call("DELETE", "/me", token=token)  # 注销测试账号，照片和记录一起删，不影响后台统计
     print("不符", bad, "处"); sys.exit(bool(bad))
 
 

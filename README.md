@@ -20,7 +20,7 @@ node tools/preview/flow.mjs /tmp/shots # 自动走完整流程并截图
 ## 正式上线清单
 1. 企业主体注册小程序，拿到 AppID 和 AppSecret；完成小程序备案。
 2. 类目选「深度合成 → AI问答」，交模型方算法备案截图和合作协议；「AI 生成」标注已做在页面里。
-3. 开通阿里云百炼，`app.env` 换成千问视觉模型，跑 `tools/eval.py <地址> <口令>`，0 冤枉才切。
+3. 开通阿里云百炼，`app.env` 换成千问视觉模型，跑 `tools/eval.py <地址>`（口令从标准输入给，用法见文件开头），0 冤枉才切。
 4. 已备案的 HTTPS 域名指到国内服务器，加进小程序后台的 request、uploadFile、downloadFile 合法域名。
 5. 改 `homework-miniapp/utils/config.js` 的正式域名和 `project.config.json` 的 AppID。
 6. 小程序后台填《用户隐私保护指引》：相册/摄像头、上传的图片；内容照小程序内「隐私说明」。
