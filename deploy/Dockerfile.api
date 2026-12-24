@@ -2,8 +2,8 @@
 FROM eclipse-temurin:17-jre
 ENV TZ=Asia/Shanghai JAVA_TOOL_OPTIONS="-Xms256m -Xmx1024m -XX:+ExitOnOutOfMemoryError -Djava.awt.headless=true"
 WORKDIR /app
-COPY app.jar ./app.jar
-COPY static ./static
+COPY --chmod=755 app.jar ./app.jar
+COPY --chmod=755 static ./static
 ENV HOMEWORK_STATIC_DIR=/app/static HOMEWORK_DATA_DIR=/data HOMEWORK_LOG_DIR=/logs
 EXPOSE 19130
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
