@@ -60,6 +60,6 @@ Page({
 
 function view(r) {
   const c = r.counts, todo = c.wrong + c.blank + c.unsure;
-  const state = r.waiting > 0 ? 'busy' : r.failed >= r.pages ? 'failed' : todo ? '' : 'perfect';
+  const state = r.waiting > 0 ? 'busy' : r.failed >= r.pages ? 'failed' : todo ? '' : c.correct ? 'perfect' : r.essays > 0 ? 'essay' : 'perfect';
   return { id: r.id, title: r.title, subject: r.subject || '', bad: r.failed, pages: r.pages, when: F.when(r.createdAt), image: api.fileUrl(r.image), todo, state };
 }

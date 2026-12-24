@@ -35,6 +35,8 @@ public class Grader {
         this.mapper = mapper;
     }
 
+    public boolean available() { return ai.available(); }
+
     /** 一页分上下两半同时批，中间留一条重叠带防漏；重叠带里的重复由调用方去掉。 */
     public enum Half {
         TOP("本次只批改作答位置在照片上半部分的（按高度千分比，box 的中心 y 小于 530），其余的不要输出。题干在上半、作答在下半的也不要输出。\n"),

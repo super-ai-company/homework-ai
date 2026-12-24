@@ -1,13 +1,15 @@
 <view class="wrap">
   <view class="sum row" wx:if="{{child}}">
     <pen-number value="{{open}}" size="{{104}}" underline="{{true}}" />
-    <view class="grow sum-t"><view class="h2">{{child.name}}还没弄懂的题</view><view class="sub">{{done ? '已经划掉 ' + done + ' 道' : '弄懂一道，划掉一道'}}</view></view>
+    <view class="grow sum-t"><view class="h2">{{child.name}}还没弄懂的题</view><view class="sub">{{week.pages ? '这周批了 ' + week.pages + ' 页，错 ' + week.wrong + ' 处' : '弄懂一道，划掉一道'}}{{done ? '；已划掉 ' + done + ' 道' : ''}}</view></view>
   </view>
 
   <view wx:if="{{weak.length > 1 && !mastered}}" class="weak">
     <view class="sub">常错的知识点</view>
     <view class="chips"><view wx:for="{{weak}}" wx:key="key" class="chip {{knowledge === item.knowledge ? 'chip-on' : ''}}" data-k="{{item.knowledge}}" bindtap="pickWeak" aria-role="button">{{item.knowledge}} <text class="chip-n">{{item.n}}</text></view></view>
   </view>
+
+  <view wx:if="{{open > 0 && !mastered}}" class="btn btn-line print" bindtap="print" hover-class="press" aria-role="button">{{printing ? '正在排版' : '打印重练卷' + (subject ? '（' + subject + '）' : '')}}</view>
 
   <view class="row filter" wx:if="{{child}}">
     <view class="seg {{!mastered ? 'seg-on' : ''}}" data-m="{{0}}" bindtap="tab" aria-role="button">没弄懂</view>

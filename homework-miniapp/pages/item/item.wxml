@@ -7,7 +7,7 @@
     <view class="stem">{{it.stem}}</view>
     <view class="cmp">
       <view class="cell"><view class="lab">写的是</view><view class="val {{it.verdict === 'wrong' ? 'bad' : ''}}">{{it.student || (it.verdict === 'blank' ? '还没写' : '看不清')}}</view></view>
-      <view wx:if="{{it.verdict !== 'blank' && it.answer}}" class="cell"><view class="lab">{{it.verdict === 'unsure' ? '参考答案' : '正确答案'}}</view><view class="val good">{{it.answer}}</view></view>
+      <view wx:if="{{it.verdict !== 'blank' && it.answer}}" class="cell"><view class="lab">{{it.kind === 'essay' ? '应改成' : it.verdict === 'unsure' ? '参考答案' : '正确答案'}}</view><view class="val good">{{it.answer}}</view></view>
     </view>
 
     <view wx:if="{{it.verdict === 'unsure'}}" class="ask">
@@ -26,11 +26,11 @@
         <view wx:for="{{it.steps}}" wx:key="*this" wx:if="{{index < opened}}" class="step"><view class="step-n">{{index + 1}}</view><view class="body grow">{{item}}</view></view>
         <view wx:if="{{opened < it.steps.length}}" class="row"><view class="btn btn-line next grow" bindtap="step" hover-class="press">{{opened ? '下一步' : '看第一步'}}</view><view class="link" bindtap="allSteps">全部展开</view></view>
       </view>
-      <view wx:if="{{it.verdict === 'wrong' && !it.cause}}" class="btn btn-line" bindtap="explain" hover-class="press">讲讲这道题</view>
+      <view wx:if="{{(it.verdict === 'wrong' || it.verdict === 'unsure') && !it.cause}}" class="btn btn-line" style="margin-top: 32rpx" bindtap="explain" hover-class="press">讲讲这道题</view>
       <view wx:if="{{it.verdict === 'correct'}}" class="ok">写对了</view>
     </block>
 
-    <view wx:if="{{it.verdict === 'wrong' && it.cause}}" class="sec practice">
+    <view wx:if="{{it.verdict === 'wrong' && it.cause && !it.kind}}" class="sec practice">
       <view class="sec-h"><text class="hl">再练一道</text><text wx:if="{{it.knowledge}}" class="kind">{{it.knowledge}}</text></view>
       <view wx:for="{{it.practices}}" wx:key="id" class="pr sheet">
         <view class="pr-stem">{{item.stem}}</view>
@@ -40,7 +40,7 @@
       <view wx:if="{{it.practices.length < 5}}" class="btn {{making ? 'btn-off' : it.practices.length ? 'btn-line' : ''}}" bindtap="practice" hover-class="press">{{making ? '正在出题' : it.practices.length ? '再来一道' : '出一道同类题'}}</view>
     </view>
 
-    <view wx:if="{{it.mistakeId}}" class="btn btn-line" bindtap="master" hover-class="press">{{it.mastered ? '放回错题本' : '会了，从错题本划掉'}}</view>
+    <view wx:if="{{it.mistakeId}}" class="btn btn-line done" bindtap="master" hover-class="press">{{it.mastered ? '放回错题本' : '会了，从错题本划掉'}}</view>
     <view wx:if="{{it.verdict !== 'unsure'}}" class="link" bindtap="wrongCall">批错了？点这里改</view>
     <view class="ai-note">讲解由 AI 生成，仅供参考</view>
   </view>

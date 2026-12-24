@@ -9,7 +9,7 @@ const FAIL = {
 };
 
 Page({
-  data: { page: null, pages: [], cur: 0, n: {}, todo: [], busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, childName: '' },
+  data: { page: null, pages: [], cur: 0, n: {}, todo: [], busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, sending: false, essayOnly: false, childName: '' },
 
   onLoad(q) { this.id = q.id; },
   onShow() { this.shown = true; this.load(); },
@@ -43,7 +43,7 @@ Page({
     const busy = BUSY.indexOf(p.status) >= 0;
     if (this.data.busy && !busy && cur === this.data.cur && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
     this.setData({
-      pages, cur, page: p, n, todo, busy, ratio: p.height / p.width,
+      pages, cur, page: p, n, todo, busy, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
       fail: p.status === 'failed' ? FAIL[p.errorCode] || { title: '这次没批成', tip: '再批一次不会另扣次数', retry: true } : {}
     });
   },
@@ -56,6 +56,13 @@ Page({
     this.go(it.id);
   },
   go(id) { wx.navigateTo({ url: '/pages/item/item?id=' + id }); },
+  /** 服务端把红笔画进照片，交给微信的图片菜单：可以发给老师，也可以存相册 */
+  send() {
+    if (this.data.sending) return;
+    this.setData({ sending: true });
+    api.exportPage(this.data.page.id).then((r) => F.download(api.fileUrl(r.url))).then((path) => wx.showShareImageMenu({ path, fail: (e) => { if (!/cancel/.test(e.errMsg || '')) wx.previewImage({ urls: [path] }); } }))
+      .catch(F.toast).then(() => this.setData({ sending: false }));
+  },
   retry() { api.retryPage(this.data.page.id).then(() => this.load()).catch(F.toast); },
   again() {
     wx.showActionSheet({ itemList: ['拍照', '从相册选'], success: (r) => app.shoot(r.tapIndex ? 'album' : 'camera') });

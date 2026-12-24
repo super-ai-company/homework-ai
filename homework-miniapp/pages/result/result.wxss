@@ -11,7 +11,7 @@
 .tab-on { color: var(--ink); font-weight: 600; border-color: var(--red); }
 .tab-bad { margin-left: 8rpx; font-size: 24rpx; color: var(--amber); }
 .dot { margin-left: 8rpx; color: var(--red); font-weight: 600; }
-.photo { position: relative; width: 750rpx; background: #E6EDE9; overflow: hidden; }
+.photo { position: relative; width: 750rpx; background: var(--ghost); overflow: hidden; }
 .img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .big { position: absolute; right: 20rpx; bottom: 20rpx; padding: 0 28rpx; line-height: 68rpx; border-radius: 34rpx; font-size: 26rpx; color: #fff; background: rgba(30, 43, 58, .78); }
 .reading { position: absolute; left: 0; right: 0; top: 0; height: 180rpx; background: linear-gradient(rgba(255, 227, 110, 0), rgba(255, 227, 110, .5)); border-bottom: 3rpx solid var(--red); mix-blend-mode: multiply; animation: read 2.6s cubic-bezier(.45, 0, .55, 1) infinite; }
@@ -26,7 +26,12 @@
 .right::before { content: "应是 "; font-weight: 400; }
 .line { margin-top: 12rpx; padding-top: 14rpx; border-top: 2rpx solid var(--line); color: var(--ink-2); font-size: 28rpx; }
 .acts { padding: 20rpx 0 8rpx; } .acts .btn { margin-bottom: 20rpx; }
-.viewer { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: #14202B; z-index: 50; }
+.viewer { position: fixed; left: 0; top: 0; right: 0; bottom: 0; background: var(--ink); z-index: 50; }
 .area { width: 100%; height: 100%; }
 .mv { width: 750rpx; }
 .close { position: absolute; left: 50%; bottom: calc(48rpx + env(safe-area-inset-bottom)); margin-left: -110rpx; width: 220rpx; line-height: 84rpx; border-radius: 42rpx; text-align: center; background: #fff; font-size: 30rpx; font-weight: 600; }
+.review { padding: 28rpx; margin-bottom: 28rpx; }
+.rv-h { margin-top: 24rpx; font-size: 28rpx; font-weight: 600; color: var(--ink-2); }
+.rv { margin-top: 8rpx; font-size: 32rpx; line-height: 1.65; }
+.rv-old { color: var(--ink-3); }
+.rv-new { padding-left: 20rpx; border-left: 6rpx solid var(--red); }

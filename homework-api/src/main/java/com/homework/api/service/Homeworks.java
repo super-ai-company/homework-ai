@@ -171,6 +171,7 @@ public class Homeworks {
     public void retry(long uid, long pageId) {
         var p = db.must("作业页", "SELECT id,status FROM hw_page WHERE id=? AND user_id=?", pageId, uid);
         if (!"failed".equals(p.get("status"))) return;
+        useExtra(uid); // 重批不扣页数，但也不能无限点
         db.update("UPDATE hw_page SET status='pending',attempts=0,error_code='',claimed_at=NULL WHERE id=? AND status='failed'", pageId);
     }
 
@@ -277,7 +278,7 @@ public class Homeworks {
         useExtra(uid);
         Grader.Item it = toItem(r);
         try {
-            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")), 80);
+            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")), 70);
             if (out.isEmpty()) throw new AiException("empty");
             Grader.Explain e = out.get(0);
             String now = Db.s(r.get("verdict")); // 当时没复核成的先标了「请看一眼」，补讲解时一起定下来；家长改过的不动
@@ -325,7 +326,7 @@ public class Homeworks {
         String day = LocalDate.now().toString();
         db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE extras=extras", uid, day);
         if (db.update("UPDATE hw_usage SET extras=extras+1 WHERE user_id=? AND day=? AND extras<?", uid, day, DAILY_EXTRAS) == 0)
-            throw new ApiException(429, "QUOTA", "今天练得够多了，明天继续");
+            throw new ApiException(429, "QUOTA", "今天用得够多了，明天继续");
     }
     private static ApiException busy() { return new ApiException(503, "AI_BUSY", "老师正忙，请过一会儿再试"); }
 

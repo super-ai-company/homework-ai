@@ -3,7 +3,7 @@ const F = require('../../utils/format');
 const app = getApp();
 
 Page({
-  data: { child: null, list: [], weak: [], subjects: [], open: 0, done: 0, mastered: false, subject: '', knowledge: '', loading: true, more: false, error: '' },
+  data: { child: null, list: [], weak: [], subjects: [], open: 0, done: 0, week: {}, printing: false, mastered: false, subject: '', knowledge: '', loading: true, more: false, error: '' },
   onShow() { this.load(); },
   onPullDownRefresh() { this.load().then(() => wx.stopPullDownRefresh()); },
 
@@ -13,7 +13,7 @@ Page({
       if (!c) { this.setData({ child: null, list: [], loading: false }); return null; }
       if (this.data.child && this.data.child.id !== c.id) this.setData({ list: [], subject: '', knowledge: '' });
       this.setData({ child: c });
-      return this.fetch(0).then((r) => this.setData({ list: r.list.map(view), weak: r.weak.map((w) => Object.assign({ key: w.subject + w.knowledge }, w)), subjects: r.subjects, open: r.open, done: r.mastered, more: r.list.length === 20, loading: false, error: '' }));
+      return this.fetch(0).then((r) => this.setData({ list: r.list.map(view), weak: r.weak.map((w) => Object.assign({ key: w.subject + w.knowledge }, w)), subjects: r.subjects, open: r.open, done: r.mastered, week: r.week, more: r.list.length === 20, loading: false, error: '' }));
     }).catch((e) => this.setData({ loading: false, error: e.message, list: [] }));
   },
   fetch(before) {
@@ -35,6 +35,13 @@ Page({
   master(e) {
     const id = e.currentTarget.dataset.id, next = !this.data.mastered;
     api.master(id, next).then(() => { wx.showToast({ title: next ? '划掉一道' : '放回去了', icon: 'none' }); this.load(); }).catch(F.toast);
+  },
+  /** 题目重新排成 A4，不带孩子写过的答案；答案单独一页。打开后右上角可以打印或转发 */
+  print() {
+    if (this.data.printing) return;
+    this.setData({ printing: true });
+    api.exportSheet(this.data.child.id, this.data.subject).then((r) => F.download(api.fileUrl(r.url))).then((filePath) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: true, fail: () => F.toast(null, '这台手机打不开 PDF') }))
+      .catch(F.toast).then(() => this.setData({ printing: false }));
   },
   shoot() { app.shoot('camera'); }
 });

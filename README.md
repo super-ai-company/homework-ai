@@ -6,13 +6,14 @@
 | `homework-miniapp/` | 微信原生小程序，用开发者工具直接打开 |
 | `homework-admin/` | 后台：用量、失败原因、模型耗时、改判和反馈 |
 | `deploy/` | `release.sh` 一条命令发版（自动备份、健康检查、失败退回）；`.env.example` 是配置清单 |
-| `tools/` | `dev.sh` 本机起后端；`eval.py` 批改评测；`api-test.py` 接口测试；`preview/` 浏览器里跑小程序 |
+| `shared/` | 颜色、用词、笔形、版本号的唯一标准；改完跑 `python3 shared/sync.py`，发版前 `xm-standard check .` |
+| `tools/` | `test.sh` 全部自动测试（假模型，不花钱）；`eval.py` 真模型批改评测；`preview/` 浏览器里跑小程序；`wx-preview.sh` 微信预览码 |
 
 ## 本机开发
 ```bash
 tools/restart.sh                       # 需要 JDK 17、Maven、本机 MySQL；模型走内网网关
 python3 tools/eval.py                  # 逐题对答案；真实作业照片 real1.jpg 只在本机，不进仓库
-HOMEWORK_DAILY_PAGES=3 tools/restart.sh && python3 tools/api-test.py
+tools/test.sh                          # 单测、接口、批改流程，会清空本机 homework_dev 库
 (cd tools/preview && npm i) ; node tools/preview/server.mjs   # http://127.0.0.1:19140
 node tools/preview/flow.mjs /tmp/shots # 自动走完整流程并截图
 ```
@@ -26,3 +27,14 @@ node tools/preview/flow.mjs /tmp/shots # 自动走完整流程并截图
 6. 小程序后台填《用户隐私保护指引》：相册/摄像头、上传的图片；内容照小程序内「隐私说明」。
 7. 服务器删掉 `secrets/homework.wechat.trial-key`，加 `homework.wechat.app-secret`。
 8. 上传、提审、发布。
+
+### 提审时照着填
+- 名称：红勾勾（以微信可注册为准）。简介：拍一张孩子写完的作业，红笔批在照片上，讲清错在哪，自动整理错题本。
+- 类目：深度合成 → AI问答。要交：模型技术方的《互联网信息服务算法备案》截图、我方主体和技术方的合作协议（写明算法名称或备案编号）。
+- 隐私保护指引，收集的信息只有三项：
+  - 选中的照片或拍摄的照片：用于识别和批改作业，保存 180 天。
+  - 摄像头：用于拍摄作业。
+  - 微信登录标识（openid）：用于识别账号。没有手机号、位置、头像昵称。
+  - 第三方：照片会发给大模型服务方（写百炼对应主体）用于识别。
+- 审核说明：不需要测试账号，打开就能用；首次使用填称呼和年级。只批改已完成的作业，没写的题不给答案；所有 AI 内容有「AI 生成」标注；没有课程、视频、支付和用户间公开内容。
+- 审核员没有作业照片时，可用 `tools/fixtures/math.jpg`。

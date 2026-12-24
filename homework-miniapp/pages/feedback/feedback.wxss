@@ -1,1 +1,1 @@
-.ta { width: 100%; height: 360rpx; margin: 24rpx 0 32rpx; padding: 28rpx; background: #fff; border-radius: 12rpx; font-size: 32rpx; line-height: 1.6; } .ph { color: #7C8894; }
+.ta { width: 100%; height: 360rpx; margin: 24rpx 0 32rpx; padding: 28rpx; background: #fff; border-radius: 12rpx; font-size: 32rpx; line-height: 1.6; } .ph { color: var(--ink-3); }

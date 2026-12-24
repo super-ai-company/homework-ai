@@ -17,4 +17,12 @@ function toast(err, fallback) {
 function confirm(title, content, confirmText) {
   return new Promise((resolve) => wx.showModal({ title, content, confirmText: confirmText || '确定', confirmColor: '#D9281E', success: (r) => resolve(!!r.confirm), fail: () => resolve(false) }));
 }
-module.exports = { GRADES, gradeName: (g) => GRADES[g - 1] || '', when, toast, confirm };
+/** 下载服务端生成的文件，返回本地路径 */
+function download(url) {
+  return new Promise((resolve, reject) => wx.downloadFile({
+    url, timeout: 40000,
+    success: (r) => (r.statusCode === 200 ? resolve(r.tempFilePath) : reject({ message: '生成失败，请再试一次' })),
+    fail: () => reject({ message: '网络没连上，请检查后再试' })
+  }));
+}
+module.exports = { download, GRADES, gradeName: (g) => GRADES[g - 1] || '', when, toast, confirm };

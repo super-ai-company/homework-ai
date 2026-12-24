@@ -48,6 +48,7 @@ p = run(top=[head([it("甲题", "x", "wrong", 100, "y"), it("乙题", "x", "wron
 eq("两次说对就翻案，否则请看一眼", [i["verdict"] for i in p["items"]], ["correct", "unsure"])
 p = run(top=[head([it("填数", "", "blank", 100, "12345")])], explain=[ex((1, "填了一半", "wrong", "12345"))])
 eq("初批没写的，复核后也不露答案", (brief(p), req("GET", f"/api/mp/items/{p['items'][0]['id']}", token=tok)[1]["steps"]), ([("unsure", "")], []))
+r = run(top=[head([it("填数", "", "blank", 100, "12345")])], explain=[ex((1, "画对了", "correct", "12345"))]); eq("没写的不会被翻成对", brief(r), [("unsure", "")])
 eq("库里也不留答案", sql(f"select answer from hw_item where id={p['items'][0]['id']}"), "")
 p = run(top=[head(rotate=90), head([it("1+1=", "2", "correct", 100)])], bottom=[head(rotate=90), head()])
 eq("横拍自动转正，宽高对调", (p["status"], p["width"] > p["height"], len(p["items"])), ("done", True, 1))
@@ -63,7 +64,6 @@ p = run(top=[{"raw": '{"photo":"ok","items":[{"stem":"1+1=","stu'}, head([it("1+
 eq("输出残缺：自动重批，不留半截", (p["status"], len(p["items"])), ("done", 1))
 p = run(top=[head([it("1+1=", "2", "correct", 100)])], bottom=[{"http": 500}])
 eq("半页一直失败：整页算没批成，不给半张结果", (p["status"], p["errorCode"], p["items"]), ("failed", "AI_HTTP_500", []))
-time.sleep(31)  # 等连续失败的保护期过去
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = int(sql(f"select homework_id from hw_page where id={p['id']}")); req("POST", f"/api/mp/pages/{p['id']}/retry", {}, tok)
 eq("点再批一次能好", wait(hid)["status"], "done")
 eq("照片糊", run(top=[head(photo="blurry")], bottom=[head(photo="blurry")])["errorCode"], "BLURRY")
@@ -88,5 +88,8 @@ eq("删掉的不会再冒出来", sql(f"select (select count(*) from hw_item whe
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = submit(); wait(hid)
 sql(f"update hw_page set status='grading',attempts=1,claimed_at=now()-interval 9 minute where homework_id={hid}"); eq("重启丢下的任务会接着批", wait(hid)["status"], "done")
 sql(f"update hw_page set status='grading',attempts=4,claimed_at=now()-interval 9 minute where homework_id={hid}"); eq("反复出事的页不再重试", wait(hid)["status"], "failed")
+plan(top=[head([it("甲", "x", "wrong", 60 + 40 * i, "y") for i in range(10)])], bottom=[head([it("乙", "x", "correct", 560 + 40 * i) for i in range(10)])], explain=[ex(*[(s, "x", "wrong", "y") for s in range(1, 11)])])
+hs = [submit() for _ in range(24)]; ps = [wait(h, 120) for h in hs]
+eq("24 页同时排队：全部批完、无一出错重来", {(p["status"], p["errorCode"], len(p["items"])) for p in ps}, {("done", "", 20)})
 req("DELETE", "/api/mp/me", token=tok); req("DELETE", "/api/mp/me", token=other)
 print("流程测试全部通过")

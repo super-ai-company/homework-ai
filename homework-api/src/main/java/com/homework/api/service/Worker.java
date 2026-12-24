@@ -57,7 +57,7 @@ public class Worker {
 
     @Scheduled(fixedDelay = 700)
     void poll() {
-        while (slots.tryAcquire()) {
+        while (grader.available() && slots.tryAcquire()) {
             Map<String, Object> p = null;
             try {
                 p = claim();
@@ -84,8 +84,10 @@ public class Worker {
     private Map<String, Object> claim() {
         LocalDateTime stale = LocalDateTime.now().minusMinutes(STALE_MINUTES);
         // 反复让服务崩掉的页不再重试，免得一张图拖垮全部
-        db.update("UPDATE hw_page SET status='failed',error_code='INTERNAL' WHERE status='grading' AND claimed_at<? AND attempts>=?", stale, GIVE_UP_ATTEMPTS);
-        for (var p : db.list("SELECT id,status,attempts FROM hw_page WHERE status='pending' OR (status IN ('grading','explaining') AND claimed_at<?) ORDER BY id LIMIT 5", stale)) {
+        // 先查编号再按主键改：按状态直接改会锁住整段索引，和批改线程互相等锁
+        for (var p : db.list("SELECT id FROM hw_page WHERE status='grading' AND claimed_at<? AND attempts>=?", stale, GIVE_UP_ATTEMPTS))
+            db.update("UPDATE hw_page SET status='failed',error_code='INTERNAL' WHERE id=? AND status='grading' AND claimed_at<?", p.get("id"), stale);
+        for (var p : db.list("SELECT id,status,attempts FROM hw_page WHERE (status='pending' AND (claimed_at IS NULL OR claimed_at<NOW(3)-INTERVAL 4 SECOND)) OR (status IN ('grading','explaining') AND claimed_at<?) ORDER BY id LIMIT 5", stale)) {
             String st = Db.s(p.get("status"));
             // 初批已完成、只差讲解的，接着讲解，不重批
             if (db.update("UPDATE hw_page SET status=?,claimed_at=NOW(3),attempts=attempts+1 WHERE id=? AND status=? AND attempts=?",
@@ -107,6 +109,10 @@ public class Worker {
             log.warn("批改失败 page={} type={}", id, e.type);
             failOrRetry(page, "AI_" + e.type.toUpperCase());
         } catch (Exception e) {
+            if (db.count("SELECT COUNT(*) FROM hw_page WHERE id=?", id) == 0) {
+                log.info("作业中途被删，停止批改 page={}", id);
+                return;
+            }
             log.error("批改异常 page={}", id, e);
             failOrRetry(page, "INTERNAL");
         }
@@ -114,10 +120,10 @@ public class Worker {
 
     private void failOrRetry(Map<String, Object> page, String code) {
         boolean again = Db.i(page.get("attempts")) < MAX_ATTEMPTS;
-        if (db.update("UPDATE hw_page SET status=?,error_code=? WHERE id=? AND status='grading'", again ? "pending" : "failed", code, page.get("id")) == 1)
+        if (db.update("UPDATE hw_page SET status=?,error_code=?,claimed_at=NOW(3) WHERE id=? AND status='grading'", again ? "pending" : "failed", code, page.get("id")) == 1)
             db.update("DELETE FROM hw_item WHERE page_id=?", page.get("id")); // 批了一半的不给看
         // 复核、讲解没成：再排一次；还不成就先交对错。没复核过的「错」不能算数，标成「请看一眼」，点开时再补讲解
-        if (Db.i(page.get("attempts")) <= MAX_ATTEMPTS && db.update("UPDATE hw_page SET claimed_at='2000-01-01' WHERE id=? AND status='explaining'", page.get("id")) == 1) return;
+        if (Db.i(page.get("attempts")) <= MAX_ATTEMPTS && db.update("UPDATE hw_page SET claimed_at=NOW(3)-INTERVAL ? SECOND WHERE id=? AND status='explaining'", STALE_MINUTES * 60 - 4, page.get("id")) == 1) return;
         if (db.update("UPDATE hw_page SET status='done' WHERE id=? AND status='explaining'", page.get("id")) == 1) {
             db.update("UPDATE hw_item SET verdict='unsure',ai_verdict='unsure' WHERE page_id=? AND verdict='wrong' AND cause='' AND user_fixed=0", page.get("id"));
             collectMistakes(page.get("id"));
@@ -242,10 +248,10 @@ public class Worker {
                 homeworks.applyExplain(Db.num(r.get("id")), e, v);
                 // 初批认为没写的，不管复核怎么说都不留答案
                 if (first.equals("blank")) db.update("UPDATE hw_item SET answer='',steps='[]' WHERE id=?", r.get("id"));
-                if (v.equals("unsure") && e.verdict().equals("correct")) disputed.add(Homeworks.toItem(r));
+                if (first.equals("wrong") && e.verdict().equals("correct")) disputed.add(Homeworks.toItem(r));
             }
         }
-        // 一次说错、一次说对：再独立看第三次，两次都说对就算对；只会替孩子翻案，不会加判错
+        // 初批说错、复核说对：再独立看第三次（没写的不参与，免得把漏填的说成对），两次都说对就算对；只会替孩子翻案，不会加判错
         if (!disputed.isEmpty()) for (Grader.Explain e : grader.explain(img, grade, subject, disputed.subList(0, Math.min(EXPLAIN_BATCH, disputed.size())), id, 90))
             if (e.verdict().equals("correct")) db.update("UPDATE hw_item SET verdict='correct',ai_verdict='correct' WHERE page_id=? AND seq=? AND user_fixed=0 AND verdict='unsure'", id, e.seq());
         collectMistakes(id);

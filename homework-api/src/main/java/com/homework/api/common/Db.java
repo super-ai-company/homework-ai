@@ -75,8 +75,21 @@ public class Db {
         return n == null ? 0 : n;
     }
 
+    /** 单条语句遇到死锁重试；在事务里不重试（整个事务已被回滚，得由外层决定）。 */
     public int update(String sql, Object... args) {
-        return jdbc.update(sql, args);
+        for (int i = 0; ; i++) {
+            try {
+                return jdbc.update(sql, args);
+            } catch (org.springframework.dao.PessimisticLockingFailureException e) {
+                if (i >= 3 || org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw e;
+                try {
+                    Thread.sleep(20L << i);
+                } catch (InterruptedException x) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
     }
 
     public long insert(String sql, Object... args) {

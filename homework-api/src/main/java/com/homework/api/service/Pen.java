@@ -71,7 +71,7 @@ public class Pen {
                 g.fill(new java.awt.geom.RoundRectangle2D.Double(l + rw * .04, t + rh * .12, rw * .92, rh * .76, 40 * u, 40 * u));
             }
             g.setColor(v.equals("wrong") ? RED : AMBER);
-            g.setStroke(new BasicStroke((float) (5 * u), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setStroke(new BasicStroke((float) (4 * u), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g.draw(fit(RINGS[k % 2], l, t, rw / 200, rh / 100));
             if (v.equals("unsure")) {
                 g.setFont(font((float) (30 * u)));

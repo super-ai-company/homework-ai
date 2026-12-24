@@ -47,6 +47,9 @@ public class AiClient {
         this.gate = new java.util.concurrent.Semaphore(Math.max(1, props.aiMaxConcurrent), true);
     }
 
+    /** 连续失败的保护期内先别派新任务，免得一批页面瞬间全失败。 */
+    public boolean available() { return openUntil.get() <= System.currentTimeMillis(); }
+
     /** @param image 可为空；有图时用视觉模型 */
     public JsonNode json(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
         enter(timeoutSeconds);
@@ -60,7 +63,7 @@ public class AiClient {
     /** 排队等名额；等太久就当繁忙，不无限堆积。 */
     private void enter(int seconds) {
         try {
-            if (!gate.tryAcquire(seconds, java.util.concurrent.TimeUnit.SECONDS)) throw new AiException("busy");
+            if (!gate.tryAcquire(Math.max(5, seconds / 5), java.util.concurrent.TimeUnit.SECONDS)) throw new AiException("busy");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiException("interrupted");
@@ -75,8 +78,11 @@ public class AiClient {
         String err = "unknown";
         int in = 0, out = 0;
         try {
-            HttpRequest req = build(model, prompt, image, timeoutSeconds, maxTokens, false);
             for (int attempt = 0; attempt < 2; attempt++) {
+                // 两次加起来也不超过总时限：家长在等的请求，网关 95 秒就断
+                int left = timeoutSeconds - (int) ((System.currentTimeMillis() - t0) / 1000);
+                if (attempt > 0 && left < 8) break;
+                HttpRequest req = build(model, prompt, image, left, maxTokens, false);
                 HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
                 int code = res.statusCode();
                 if (code / 100 == 2) {
@@ -94,7 +100,7 @@ public class AiClient {
                 }
                 err = code == 401 || code == 403 ? "auth_" + code : code == 429 ? "rate_limited" : "http_" + code;
                 if (code != 429 && code / 100 != 5) break;
-                if (attempt == 0) Thread.sleep(1200);
+                if (attempt == 0) Thread.sleep(code == 429 ? 3000 : 1200);
             }
         } catch (HttpTimeoutException e) {
             err = "timeout";
@@ -139,7 +145,7 @@ public class AiClient {
                     res.body().close();
                     err = code == 401 || code == 403 ? "auth_" + code : code == 429 ? "rate_limited" : "http_" + code;
                     if (code != 429 && code / 100 != 5) break;
-                    if (attempt == 0) Thread.sleep(1200);
+                    if (attempt == 0) Thread.sleep(code == 429 ? 3000 : 1200);
                     continue;
                 }
                 var body = res.body();
