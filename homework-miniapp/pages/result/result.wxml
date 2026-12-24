@@ -6,7 +6,7 @@
     <block wx:elif="{{busy}}">
       <view class="pen"></view>
       <view class="grow"><view class="h2">{{page.status === 'explaining' ? '有 ' + n.checking + ' 处再核对一遍' : n.all ? '正在批，已看 ' + n.all + ' 处' : '正在读题'}}</view>
-        <view class="sub">{{page.status === 'explaining' ? '确认真的错了才用红笔圈' : '题多的一页要一分钟左右，可以先去忙'}}</view></view>
+        <view class="sub">{{page.status === 'explaining' ? '确认真的错了才用红笔圈' : slow ? '现在批改的人有点多，会自动接着批，不用重拍' : '题多的一页要一分钟左右，可以先去忙'}}</view></view>
     </block>
     <block wx:elif="{{essayOnly}}"><view class="grow"><view class="h2">作文批好了</view><view class="sub">{{n.wrong ? '圈出 ' + n.wrong + ' 处错字和病句，点评在照片下面' : '没有发现错字和病句，点评在照片下面'}}</view></view><pen-number wx:if="{{n.wrong}}" value="{{n.wrong}}" size="{{96}}" underline="{{true}}" /></block>
     <block wx:elif="{{!todo.length}}"><view class="grow"><view class="perfect">全对</view><view class="sub">{{n.correct}} 处都写对了，夸夸{{childName}}</view></view><pen-number value="{{n.correct}}" size="{{110}}" underline="{{true}}" /></block>

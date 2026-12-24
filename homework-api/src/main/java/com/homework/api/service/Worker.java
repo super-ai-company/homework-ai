@@ -27,7 +27,7 @@ public class Worker {
     private static final int STALE_MINUTES = 8;
     private static final int MAX_ATTEMPTS = 2;
     private static final int EXPLAIN_BATCH = 10;
-    private static final int GIVE_UP_ATTEMPTS = 4;
+    private static final int GIVE_UP_ATTEMPTS = 7;
 
     private final Db db;
     private final Images images;
@@ -119,8 +119,12 @@ public class Worker {
     }
 
     private void failOrRetry(Map<String, Object> page, String code) {
-        boolean again = Db.i(page.get("attempts")) < MAX_ATTEMPTS;
-        if (db.update("UPDATE hw_page SET status=?,error_code=?,claimed_at=NOW(3) WHERE id=? AND status='grading'", again ? "pending" : "failed", code, page.get("id")) == 1)
+        // 线路问题多等几次；模型答得不对路的，重试一次就够
+        int n = Db.i(page.get("attempts")), wait = 4;
+        boolean line = code.matches("AI_(HTTP_5\\d\\d|RATE_LIMITED|CONNECT|TIMEOUT|BUSY|BREAKER_OPEN|WRONG_MODEL|IO_.*)"), again = line ? n <= props.retrySeconds.length : n < MAX_ATTEMPTS;
+        if (line && again) wait = props.retrySeconds[Math.max(0, n - 1)];
+        // claimed_at 往后放，领取时要求早于 4 秒前
+        if (db.update("UPDATE hw_page SET status=?,error_code=?,claimed_at=NOW(3)+INTERVAL ? SECOND WHERE id=? AND status='grading'", again ? "pending" : "failed", code, wait - 4, page.get("id")) == 1)
             db.update("DELETE FROM hw_item WHERE page_id=?", page.get("id")); // 批了一半的不给看
         // 复核、讲解没成：再排一次；还不成就先交对错。没复核过的「错」不能算数，标成「请看一眼」，点开时再补讲解
         if (Db.i(page.get("attempts")) <= MAX_ATTEMPTS && db.update("UPDATE hw_page SET claimed_at=NOW(3)-INTERVAL ? SECOND WHERE id=? AND status='explaining'", STALE_MINUTES * 60 - 4, page.get("id")) == 1) return;

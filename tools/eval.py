@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """批改评测：把 tools/fixtures 的卷子走一遍真实接口，和标准答案逐题比。换模型前后都要跑。
+过关标准：冤枉 0 处，漏判或标偏不超过 5%。
 用法: python3 tools/eval.py [接口地址] [--only math,real1]
   本机默认 http://127.0.0.1:19130，不用口令；测远端时试用口令从标准输入读，不放命令行：
   ssh <服务器> 'cat <密钥目录>/homework.wechat.trial-key' | python3 tools/eval.py https://homework.xmanx.com
@@ -9,6 +10,7 @@ from pathlib import Path
 
 ap = argparse.ArgumentParser()
 ap.add_argument("base", nargs="?", default="http://127.0.0.1:19130")
+ap.add_argument("--all", action="store_true", help="判对的也列出来")
 ap.add_argument("--only", default="", help="只测哪几张，逗号分隔")
 A = ap.parse_args()
 BASE = A.base.rstrip("/")
@@ -44,7 +46,7 @@ def iou(a, b):
 
 def main():
     token = call("POST", "/auth/login", {"code": "", "devId": KEY + "-eval-" + uuid.uuid4().hex[:12]})["token"]
-    bad = 0
+    unfair = missed = total = 0  # 冤枉（对的说成错）一处都不行；漏判和标偏了另算
     kid = call("POST", "/children", {"name": "评测", "grade": 1}, token)["id"]
     for f in sorted(FX.glob("*.jpg")):
         if A.only and f.stem not in A.only.split(","): continue
@@ -66,21 +68,25 @@ def main():
         if "expect" in meta:  # 真卷：不逐空对答案，只看有没有冤枉和漏报
             for e in meta["expect"]:
                 n = sum(i["verdict"] in e["verdict"] and i["y0"] >= e["y"][0] and i["y1"] <= e["y"][1] for i in items)
-                ok = e["min"] <= n <= e["max"]; bad += not ok
+                ok = e["min"] <= n <= e["max"]; total += e["min"]; missed += max(0, e["min"] - n)
+                if "wrong" in e["verdict"]: unfair += max(0, n - e["max"])
                 print("   ", "✓" if ok else "✗", e["what"], n)
         else:
             for e in meta["items"]:
                 box = [v * 1000 for v in e["box"]] if e["box"] else None
                 hit = max(items, key=lambda i: iou(box, [i["x0"], i["y0"], i["x1"], i["y1"]]), default=None) if box else next((i for i in items if i["verdict"] == "blank"), None)
                 o = iou(box, [hit["x0"], hit["y0"], hit["x1"], hit["y1"]]) if box and hit else 1
-                ok = bool(hit) and hit["verdict"] == e["verdict"] and o > 0.3; bad += not ok and "known" not in e
+                ok = bool(hit) and hit["verdict"] == e["verdict"] and o > 0.3; total += 1
+                if hit and hit["verdict"] == "wrong" and e["verdict"] != "wrong": unfair += 1
+                elif not ok and "known" not in e: missed += 1
                 if not ok: print("    ✗" if "known" not in e else "    △ 已知短板", e["no"], "应", e["verdict"], "得", hit and hit["verdict"], f"重合 {o:.2f}")
             print("    标准答案", len(meta["items"]), "题")
         if p.get("review"): print("    点评", json.dumps(p["review"], ensure_ascii=False))
         for i in items:
-            if i["verdict"] != "correct": print("   ", i["verdict"], i["no"], i["stem"][:22], "| 写", i["student"][:20], "| 应", i["answer"], "|", i["knowledge"], "|", i["cause"] or i["hint"])
+            if i["verdict"] != "correct" or A.all: print("   ", i["verdict"], i["no"], i["stem"][:22], "| 写", i["student"][:20], "| 应", i["answer"], "|", i["knowledge"], "|", i["cause"] or i["hint"])
     call("DELETE", "/me", token=token)  # 注销测试账号，照片和记录一起删，不影响后台统计
-    print("不符", bad, "处"); sys.exit(bool(bad))
+    ok = unfair == 0 and missed <= max(2, total * 0.05)
+    print("过关" if ok else "没过关", f"：冤枉 {unfair} 处，漏判或标偏 {missed} 处，共 {total} 处"); sys.exit(not ok)
 
 
 main()

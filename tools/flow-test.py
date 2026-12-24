@@ -63,6 +63,7 @@ plan(explain=[ex((1, "x", "wrong", "y"))]); time.sleep(1); r = req("POST", f"/ap
 eq("点开时补讲解，核实后才判错并收进错题本", (r["verdict"], r["cause"], r["mistakeId"] is not None), ("wrong", "因为wrong", True))
 p = run(top=[{"raw": '{"photo":"ok","items":[{"stem":"1+1=","stu'}, head([it("1+1=", "2", "correct", 100)])])
 eq("输出残缺：自动重批，不留半截", (p["status"], len(p["items"])), ("done", 1))
+p = run(top=[{"http": 503}, {"http": 503}, {"http": 503}, {"http": 503}, head([it("1+1=", "2", "correct", 100)])]); eq("线路抖动一阵：自己接着批，不用家长点", (p["status"], len(p["items"])), ("done", 1))
 p = run(top=[{"drop": True}, head([it("1+1=", "2", "correct", 100)])]); eq("连接被掐断：就地重连，不整页重来", (p["status"], p["errorCode"], log()["top"]), ("done", "", 2))
 p = run(top=[head([it("1+1=", "2", "correct", 100)])], bottom=[{"http": 500}])
 eq("半页一直失败：整页算没批成，不给半张结果", (p["status"], p["errorCode"], p["items"]), ("failed", "AI_HTTP_500", []))
@@ -90,7 +91,7 @@ plan(top=[{**head([it("1+1=", "3", "wrong", 100)]), "delay": 2}]); hid = submit(
 eq("删掉的不会再冒出来", sql(f"select (select count(*) from hw_item where homework_id={hid})+(select count(*) from hw_page where homework_id={hid})"), "0")
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = submit(); wait(hid)
 sql(f"update hw_page set status='grading',attempts=1,claimed_at=now()-interval 9 minute where homework_id={hid}"); eq("重启丢下的任务会接着批", wait(hid)["status"], "done")
-sql(f"update hw_page set status='grading',attempts=4,claimed_at=now()-interval 9 minute where homework_id={hid}"); eq("反复出事的页不再重试", wait(hid)["status"], "failed")
+sql(f"update hw_page set status='grading',attempts=7,claimed_at=now()-interval 9 minute where homework_id={hid}"); eq("反复出事的页不再重试", wait(hid)["status"], "failed")
 plan(top=[head([it("甲", "x", "wrong", 60 + 40 * i, "y") for i in range(10)])], bottom=[head([it("乙", "x", "correct", 560 + 40 * i) for i in range(10)])], explain=[ex(*[(s, "x", "wrong", "y") for s in range(1, 11)])])
 hs = [submit() for _ in range(24)]; ps = [wait(h, 120) for h in hs]
 eq("24 页同时排队：全部批完、无一出错重来", {(p["status"], p["errorCode"], len(p["items"])) for p in ps}, {("done", "", 20)})

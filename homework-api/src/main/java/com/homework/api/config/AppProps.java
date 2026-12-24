@@ -20,6 +20,8 @@ public class AppProps {
     /** 评测过的模型名（一部分即可，多个用逗号隔开）。应答的不在其中就当失败；留空不查。 */
     @Value("${homework.ai.expect-model:}") public String expectModel;
     @Value("${homework.ai.text-model:}") public String textModel;
+    /** 模型线路出问题时，隔多久再试（秒），试完为止 */
+    @Value("${homework.ai.retry-seconds:4,15,30,60}") public int[] retrySeconds;
     @Value("${homework.ai.max-concurrent:6}") public int aiMaxConcurrent;
     @Value("${homework.ai.provider-name:}") public String providerName;
 

@@ -9,7 +9,7 @@ const FAIL = {
 };
 
 Page({
-  data: { page: null, pages: [], cur: 0, n: {}, todo: [], busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, sending: false, essayOnly: false, childName: '' },
+  data: { page: null, pages: [], cur: 0, n: {}, todo: [], busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, sending: false, essayOnly: false, slow: false, childName: '' },
 
   onLoad(q) { this.id = q.id; },
   onShow() { this.shown = true; this.load(); },
@@ -43,7 +43,7 @@ Page({
     const busy = BUSY.indexOf(p.status) >= 0;
     if (this.data.busy && !busy && cur === this.data.cur && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
     this.setData({
-      pages, cur, page: p, n, todo, busy, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
+      pages, cur, page: p, n, todo, busy, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
       fail: p.status === 'failed' ? FAIL[p.errorCode] || { title: '这次没批成', tip: '再批一次不会另扣次数', retry: true } : {}
     });
   },

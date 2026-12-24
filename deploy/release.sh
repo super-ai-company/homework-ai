@@ -12,7 +12,7 @@ TAG=$(git rev-parse --short=10 HEAD); L=/Volumes/M2USB/_scratch/homework-ai/rele
 ~/LocalEnv/bin/xm-standard check .
 deploy/ci.sh test > $L/ci-test.log 2>&1 || { grep -vE 'INFO|WARN' $L/ci-test.log | tail -20; echo "自动测试没过，不发"; exit 1; }; echo "自动测试通过"
 if [ "${1:-}" != --no-eval ]; then # 只改了文案、后台之类不影响批改的，可以加 --no-eval
-  deploy/ci.sh eval > $L/ci-eval.log 2>&1 || { grep -E '==|✗|不符|HTTP' $L/ci-eval.log | tail -20; echo "批改评测没过，不发"; exit 1; }; echo "批改评测通过"
+  deploy/ci.sh eval > $L/ci-eval.log 2>&1 || { grep -E '==|✗|过关|HTTP' $L/ci-eval.log | tail -20; echo "批改评测没过，不发"; exit 1; }; echo "批改评测通过"
 fi
 deploy/ci.sh build "$TAG"; echo "镜像已构建"
 scp -q -i ~/.ssh/id_ed25519_newhost deploy/docker-compose.yml deploy/backup.sh "$H:$D/"

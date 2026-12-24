@@ -38,6 +38,8 @@ homework:
     text-model: ${HOMEWORK_AI_TEXT_MODEL:}
     # 同时发给模型的请求数上限（一页会同时批上下两半）
     max-concurrent: ${HOMEWORK_AI_MAX_CONCURRENT:6}
+    # 线路抖动（5xx、限流、连不上、超时）时隔几秒再批，依次用完才算没批成
+    retry-seconds: ${HOMEWORK_AI_RETRY_SECONDS:4,15,30,60}
     provider-name: ${HOMEWORK_AI_PROVIDER_NAME:通义千问}
   wechat:
     app-id: ${HOMEWORK_WECHAT_APP_ID:}
