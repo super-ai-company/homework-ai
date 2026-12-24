@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 MVN=$(command -v mvn || ls -d ~/.m2/wrapper/dists/apache-maven-*/*/apache-maven-*/bin/mvn | head -1)
 (cd homework-api && "$MVN" -q test); node homework-miniapp/scripts/check.js | tail -1
 pkill -f tools/fake-model.py || true; python3 tools/fake-model.py & F=$!; trap 'kill $F 2>/dev/null; pkill -f homework-api/target/app.jar || true' EXIT
-export HOMEWORK_AI_BASE_URL=http://127.0.0.1:19133/v1 HOMEWORK_AI_VISION_MODEL=fake HOMEWORK_AI_EXPECT_MODEL=fake
+export HOMEWORK_AI_BASE_URL=http://127.0.0.1:19133/v1 HOMEWORK_AI_VISION_MODEL=fake HOMEWORK_AI_EXPECT_MODEL="other-ok, fake"
 mysql -uroot -e 'DROP DATABASE IF EXISTS homework_dev'; rm -rf homework-api/data/images homework-api/logs
 HOMEWORK_DAILY_PAGES=3 tools/restart.sh; python3 tools/api-test.py | tail -1
 mysql -uroot -e 'DROP DATABASE IF EXISTS homework_dev'; rm -rf homework-api/data/images

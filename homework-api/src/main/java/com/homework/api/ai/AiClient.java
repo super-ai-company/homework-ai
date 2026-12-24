@@ -227,7 +227,7 @@ public class AiClient {
     /** 网关可能悄悄换模型：把实际应答的模型也记下来，准确率变了才查得到原因。 */
     private String actual(String asked, JsonNode res) {
         String real = res.path("model").asText(""), want = props.expectModel;
-        if (!real.isEmpty() && want != null && !want.isBlank() && !real.contains(want.trim())) {
+        if (!real.isEmpty() && want != null && !want.isBlank() && java.util.Arrays.stream(want.split(",")).map(String::trim).noneMatch(w -> !w.isEmpty() && real.contains(w))) {
             ailog.error("应答的不是评测过的模型 asked={} real={} want={}", asked, real, want);
             throw new AiException("wrong_model");
         }
