@@ -45,11 +45,12 @@ def iou(a, b):
 def main():
     token = call("POST", "/auth/login", {"code": "", "devId": KEY + "-eval-" + uuid.uuid4().hex[:12]})["token"]
     bad = 0
+    kid = call("POST", "/children", {"name": "评测", "grade": 1}, token)["id"]
     for f in sorted(FX.glob("*.jpg")):
         if A.only and f.stem not in A.only.split(","): continue
         truth = json.loads(f.with_suffix(".json").read_text())
         meta = truth if isinstance(truth, dict) else {"grade": 3, "items": truth}
-        kid = call("POST", "/children", {"name": f.stem[:10], "grade": meta["grade"]}, token)["id"]
+        call("PUT", f"/children/{kid}", {"name": "评测", "grade": meta["grade"]}, token)
         hid = call("POST", "/homeworks", {"childId": kid}, token)["id"]
         upload(token, hid, 1, f)
         call("POST", f"/homeworks/{hid}/submit", {}, token)
@@ -75,6 +76,7 @@ def main():
                 ok = bool(hit) and hit["verdict"] == e["verdict"] and o > 0.3; bad += not ok and "known" not in e
                 if not ok: print("    ✗" if "known" not in e else "    △ 已知短板", e["no"], "应", e["verdict"], "得", hit and hit["verdict"], f"重合 {o:.2f}")
             print("    标准答案", len(meta["items"]), "题")
+        if p.get("review"): print("    点评", json.dumps(p["review"], ensure_ascii=False))
         for i in items:
             if i["verdict"] != "correct": print("   ", i["verdict"], i["no"], i["stem"][:22], "| 写", i["student"][:20], "| 应", i["answer"], "|", i["knowledge"], "|", i["cause"] or i["hint"])
     call("DELETE", "/me", token=token)  # 注销测试账号，照片和记录一起删，不影响后台统计

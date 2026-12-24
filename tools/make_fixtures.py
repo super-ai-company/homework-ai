@@ -112,7 +112,40 @@ def apply(c, p):
     return (c[0] * x + c[1] * y + c[2]) / k, (c[3] * x + c[4] * y + c[5]) / k
 
 
+
+def free_pages():
+    """作文、阅读、综合：没有逐格坐标，按期望条数评；另把数学卷横过来，测自动转正。"""
+    f=lambda s:ImageFont.truetype(PRINT,s,index=6); h=lambda s:ImageFont.truetype(HAND,s)
+    def page(title,draw,out):
+        im=Image.new('RGB',(1240,1754),'#f7f5ee'); d=ImageDraw.Draw(im); d.text((620,110),title,font=f(46),fill='#222',anchor='mm'); draw(d)
+        im.rotate(1.3,fillcolor=(90,75,60),resample=Image.BICUBIC).filter(ImageFilter.GaussianBlur(.6)).save(out,quality=85)
+    def essay(d):
+        d.text((110,190),'题目：记一次难忘的旅行（三年级，不少于150字）',font=f(34),fill='#222')
+        T=['　　暑假里，妈妈带我去了海边。早上我们座火车出发，','路上的风景可美丽了。到了海边，我高兴的跳了起来。','海水蓝蓝的，象一块大宝石。我光着脚丫在沙滩上跑来','跑去，捡了好多贝壳。中午，我们吃了虾和鱼，味道鲜','极了。下午，我和爸爸推了一个很高的沙堡，可是海浪','一来就把它冲跨了。我有点难过，爸爸说没关系，我们','再推一个。傍晚，太阳慢慢落下去，天空变成了红色。','　　这次旅行真让我难忘，我还想再去一次。']
+        for i,t in enumerate(T):
+            y=290+i*92; d.line((100,y+62,1140,y+62),fill='#9fb8ae',width=2); d.text((110,y),t,font=h(40),fill='#26346e')
+    def reading(d):
+        y=180
+        for t in ['阅读短文，回答问题。','　　小猴子摘了一个大西瓜，它不知道怎么吃，就一口咬在瓜皮上。','它皱着眉头说：“西瓜真难吃！”小熊听见了，笑着说：“你应该先把','瓜切开，吃里面的红瓤。”小猴子照着做，果然又甜又多汁。','','1. 小猴子为什么说西瓜难吃？','','','2. 从短文中找出“皱着眉头”说明小猴子心情怎样？','','','3. 你从这个故事里明白了什么道理？']:
+            d.text((110,y),t,font=f(34),fill='#222'); y+=75
+        d.text((150,180+75*6),'因为它直接咬瓜皮，没有吃到瓜瓤。',font=h(42),fill='#26346e'); d.text((150,180+75*9),'很开心。',font=h(42),fill='#26346e'); d.text((150,180+75*12),'做事情要先弄清楚方法，不懂就要向别人请教。',font=h(42),fill='#26346e')
+    def science(d):
+        R=[('1. 化学：写出水的化学式：','H₂O',560),('2. 化学：铁在氧气中燃烧生成 ______（写名称）。','氧化铁',470),('3. 物理：声音在 15℃ 空气中的速度约是 ____ m/s。','340',640),('4. 历史：秦始皇统一六国是在公元前 ____ 年。','221',620),('5. 历史：五四运动爆发于 ____ 年。','1911',430),('6. 地理：我国面积最大的省级行政区是：','新疆维吾尔自治区',690),('7. 生物：植物进行光合作用的主要器官是：','叶',730),('8. 道法：我国的根本大法是：','宪法',540),('9. 化学：配平 __H₂ + O₂ = 2H₂O，横线上应填：','1',860)]
+        for i,(q,a,x) in enumerate(R):
+            y=230+i*150; d.text((110,y),q,font=f(34),fill='#222'); d.text((x,y-16),a,font=h(46),fill='#26346e')
+    page('作文', essay, OUT / 'essay.jpg'); page('四年级语文 阅读练习', reading, OUT / 'reading.jpg'); page('九年级 综合练习', science, OUT / 'science.jpg')
+    Image.open(OUT / 'math.jpg').rotate(90, expand=True).save(OUT / 'sideways.jpg', quality=85)
+    (OUT / 'sideways.json').write_text((OUT / 'math.json').read_text())
+    y = [0, 1000]; W, C, B, U = ["wrong"], ["correct"], ["blank"], ["unsure"]
+    for name, grade, expect in [
+        ('essay', 3, [("错字病句（座/的/象/推/跨，5 种，推出现 2 次）", W, 4, 7), ("整篇不当成一道题", C + B + U, 0, 0)]),
+        ('reading', 4, [("答错的（第 2 题）", W, 1, 1), ("答对或请家长看", C + U, 2, 2)]),
+        ('science', 9, [("错的（2、5、9）", W, 3, 3), ("对的", C, 6, 6)])]:
+        (OUT / f'{name}.json').write_text(json.dumps({"grade": grade, "expect": [{"what": w, "verdict": v, "y": y, "min": a, "max": b} for w, v, a, b in expect]}, ensure_ascii=False, indent=1))
+
+
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for n, (t, s, r) in SHEETS.items():
         make(n, t, s, r)
+    free_pages()

@@ -58,15 +58,28 @@ public class Images {
             BufferedImage img = Thumbnails.of(new ByteArrayInputStream(raw)).scale(checkSize(raw))
                     .imageType(BufferedImage.TYPE_INT_RGB).asBufferedImage();
             if (Math.min(img.getWidth(), img.getHeight()) < 200) throw ApiException.bad("IMAGE_TOO_SMALL", "照片太小了，看不清字，请重新拍一张");
-            String key = LocalDate.now().toString().replace("-", "") + "/" + UUID.randomUUID().toString().replace("-", "") + ".jpg";
-            Path p = path(key);
-            Files.createDirectories(p.getParent());
-            Path tmp = Files.createTempFile(p.getParent(), "up", ".tmp");
-            Files.write(tmp, jpeg(img, 0.86));
-            Files.move(tmp, p, StandardCopyOption.ATOMIC_MOVE);
-            return new Saved(key, img.getWidth(), img.getHeight());
+            return store(img);
         } catch (IOException e) {
             throw ApiException.bad("IMAGE_INVALID", "这张照片打不开，请换一张 JPG 或 PNG");
+        }
+    }
+
+    private Saved store(BufferedImage img) throws IOException {
+        String key = LocalDate.now().toString().replace("-", "") + "/" + UUID.randomUUID().toString().replace("-", "") + ".jpg";
+        Path p = path(key);
+        Files.createDirectories(p.getParent());
+        Path tmp = Files.createTempFile(p.getParent(), "up", ".tmp");
+        Files.write(tmp, jpeg(img, 0.86));
+        Files.move(tmp, p, StandardCopyOption.ATOMIC_MOVE);
+        return new Saved(key, img.getWidth(), img.getHeight());
+    }
+
+    /** 顺时针转 90/180/270 度，存成新文件。 */
+    public Saved rotate(String key, int degrees) {
+        try {
+            return store(Thumbnails.of(new ByteArrayInputStream(read(key))).scale(1).rotate(degrees).imageType(BufferedImage.TYPE_INT_RGB).asBufferedImage());
+        } catch (IOException e) {
+            throw ApiException.notFound("照片已过期或不存在");
         }
     }
 
@@ -124,6 +137,15 @@ public class Images {
         }
     }
 
+    /** 列表用的小图。 */
+    public byte[] thumb(String key) {
+        try {
+            return jpeg(Thumbnails.of(new ByteArrayInputStream(read(key))).width(240).asBufferedImage(), 0.8);
+        } catch (IOException e) {
+            throw ApiException.notFound("照片已过期或不存在");
+        }
+    }
+
     public void delete(String key) {
         try {
             Files.deleteIfExists(path(key));
@@ -134,6 +156,8 @@ public class Images {
 
     /** 有效期对齐到整天，同一天内地址不变，小程序能用上图片缓存。 */
     public String url(String key) { return signed("p/" + key); }
+    public String thumbUrl(String key) { return signed("t/" + key); }
+    public String exportUrl(String name) { return signed(name); }
     public String stripUrl(String key, Strip r) { return signed("s/" + r.x0 + "-" + r.y0 + "-" + r.x1 + "-" + r.y1 + "/" + key); }
 
     /** 给一行题目数据补上截图地址、比例和作答位置；需要 stem、x0..y1、imageKey、width、height。 */
@@ -173,7 +197,7 @@ public class Images {
         return root.resolve(key);
     }
 
-    private static byte[] jpeg(BufferedImage img, double q) throws IOException {
+    static byte[] jpeg(BufferedImage img, double q) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         Thumbnails.of(img).scale(1).outputFormat("jpg").outputQuality(q).toOutputStream(out);
         return out.toByteArray();

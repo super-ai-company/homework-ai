@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** 批改：初批（整页）→ 程序重算 → 二次核对并讲解。只管判断，不碰数据库。 */
 @Component
@@ -19,8 +20,10 @@ public class Grader {
     private static final Set<String> SUBJECTS = Set.of("数学", "语文", "英语", "物理", "化学", "生物", "历史", "地理", "道法");
     private static final Set<String> ERROR_TYPES = Set.of("计算错误", "审题错误", "概念不清", "步骤遗漏", "书写格式", "没有作答");
 
-    public record Item(int seq, String no, String stem, String student, String answer, String verdict, int[] box, String note) {}
-    public record Head(String photo, String subject, String title) {}
+    public record Item(int seq, String no, String stem, String student, String answer, String verdict, int[] box, String note, String kind) {}
+    public record Head(String photo, String subject, String title, int rotate, boolean essay) {}
+    public record EssayItem(int seq, boolean ok, String knowledge, String cause) {}
+    public record Essay(List<EssayItem> items, List<Item> more, Map<String, Object> review) {}
     public record Explain(int seq, String student, String verdict, String answer, String errorType, String knowledge, String cause, String hint, List<String> steps) {}
     public record Practice(String stem, String answer, List<String> steps) {}
 
@@ -32,36 +35,48 @@ public class Grader {
         this.mapper = mapper;
     }
 
-    /** 整页初批。模型每写完一项就立刻回调，照片上的红笔可以一处一处落下。 */
-    public void grade(byte[] jpeg, int grade, Long pageId, Consumer<Head> onHead, Consumer<Item> onItem) {
-        ItemReader reader = new ItemReader(mapper, onHead, onItem);
-        ai.stream("grade", Prompts.VERSION, Prompts.render("grade", Map.of("grade", Prompts.grade(grade))), jpeg, pageId, 170, 16000, reader::read);
-        if (!reader.started()) throw new AiException("bad_json");
+    /** 一页分上下两半同时批，中间留一条重叠带防漏；重叠带里的重复由调用方去掉。 */
+    public enum Half {
+        TOP("本次只批改作答位置在照片上半部分的（按高度千分比，box 的中心 y 小于 530），其余的不要输出。题干在上半、作答在下半的也不要输出。\n"),
+        BOTTOM("本次只批改作答位置在照片下半部分的（按高度千分比，box 的中心 y 大于 470），其余的不要输出。题干在上半、作答在下半的要输出。\n");
+        final String rule;
+        Half(String rule) { this.rule = rule; }
+        public boolean owns(int[] box) { int y = (box[1] + box[3]) / 2; return this == TOP ? y < 545 : y > 455; }
+    }
+
+    /** 初批。模型每写完一项就立刻回调，照片上的红笔可以一处一处落下。onHead 返回 false 表示不用往下批了。 */
+    public void grade(byte[] jpeg, int grade, Half half, Long pageId, Predicate<Head> onHead, Consumer<Item> onItem) {
+        ItemReader reader = new ItemReader(mapper, onHead, i -> { if (half.owns(i.box())) onItem.accept(i); });
+        ai.stream("grade", Prompts.VERSION, Prompts.render("grade", Map.of("grade", Prompts.grade(grade), "part", half.rule)), jpeg, pageId, 170, 16000, reader::read);
+        if (!reader.complete()) throw new AiException(reader.started() ? "truncated" : "bad_json"); // 断在半截不能当批完
     }
 
     /** 从还没写完的 JSON 里取出已经完整的 items 元素。 */
     public static final class ItemReader {
         private final ObjectMapper mapper;
-        private final Consumer<Head> onHead;
+        private final Predicate<Head> onHead;
         private final Consumer<Item> onItem;
         private int pos = -1, start = -1, depth, seq;
-        private boolean quoted, escaped, closed;
+        private boolean quoted, escaped, closed, stopped;
 
-        public ItemReader(ObjectMapper mapper, Consumer<Head> onHead, Consumer<Item> onItem) {
+        public ItemReader(ObjectMapper mapper, Predicate<Head> onHead, Consumer<Item> onItem) {
             this.mapper = mapper;
             this.onHead = onHead;
             this.onItem = onItem;
         }
 
         public boolean started() { return pos >= 0; }
+        /** 收到了完整的 items，或主动叫停 */
+        public boolean complete() { return closed || stopped; }
 
-        public void read(CharSequence all) {
+        /** @return false 表示不用再收了 */
+        public boolean read(CharSequence all) {
             if (pos < 0) {
                 String s = all.toString();
                 int k = s.indexOf("\"items\""), open = k < 0 ? -1 : s.indexOf('[', k);
-                if (open < 0) return;
+                if (open < 0) return true;
                 pos = open + 1;
-                onHead.accept(head(s.substring(Math.max(0, s.indexOf('{')), k)));
+                if (!onHead.test(head(s.substring(Math.max(0, s.indexOf('{')), k)))) { stopped = true; return false; }
             }
             for (; pos < all.length() && !closed; pos++) {
                 char c = all.charAt(pos);
@@ -74,6 +89,7 @@ public class Grader {
                 else if (c == '}') { if (--depth == 0) emit(all.subSequence(start, pos + 1).toString()); }
                 else if (c == ']' && depth == 0) closed = true;
             }
+            return true;
         }
 
         private void emit(String json) {
@@ -87,9 +103,10 @@ public class Grader {
             try {
                 JsonNode r = mapper.readTree(s + "\"items\":[]}");
                 String photo = r.path("photo").asText("ok"), subject = r.path("subject").asText("");
-                return new Head(Set.of("blurry", "not_homework").contains(photo) ? photo : "ok", SUBJECTS.contains(subject) ? subject : "其他", text(r, "title", 40));
+                return new Head(Set.of("blurry", "not_homework").contains(photo) ? photo : "ok", SUBJECTS.contains(subject) ? subject : "其他", text(r, "title", 40),
+                        Set.of(90, 180, 270).contains(r.path("rotate").asInt(0)) ? r.path("rotate").asInt() : 0, r.path("essay").asBoolean(false));
             } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-                return new Head("ok", "其他", "");
+                return new Head("ok", "其他", "", 0, false);
             }
         }
     }
@@ -100,13 +117,15 @@ public class Grader {
         if (!VERDICTS.contains(verdict) || box == null) return null;
         String stem = text(n, "stem", 1000), student = text(n, "student", 1000), answer = text(n, "answer", 1000);
         if (student.isEmpty() && (verdict.equals("correct") || verdict.equals("wrong"))) verdict = "unsure";
-        Boolean exact = student.isEmpty() ? null : Arithmetic.check(stem, student);
+        boolean essay = "essay".equals(n.path("kind").asText(""));
+        if (essay && (!verdict.equals("wrong") || student.equals(answer))) return null; // 作文只收确定的错处
+        Boolean exact = essay || student.isEmpty() ? null : Arithmetic.check(stem, student);
         if (exact != null) {
             verdict = exact ? "correct" : "wrong";
             answer = String.valueOf(Arithmetic.value(stem));
         }
         if (verdict.equals("correct") && answer.isEmpty()) answer = student;
-        return new Item(seq, text(n, "no", 40), stem, student, answer, verdict, box, text(n, "note", 500));
+        return new Item(seq, text(n, "no", 40), stem, student, answer, verdict, box, text(n, "note", 500), essay ? "essay" : "");
     }
 
     public List<Explain> explain(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, int timeoutSeconds) {
@@ -131,6 +150,32 @@ public class Grader {
                         ERROR_TYPES.contains(et) ? et : "", text(n, "knowledge", 30), text(n, "cause", 1000), text(n, "hint", 1000), list(n.path("steps"))));
             }
             return out;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new AiException("bad_input");
+        }
+    }
+
+    /** 作文：核实每处错字病句，再写点评。没有错处也要点评。 */
+    public Essay essay(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId) {
+        try {
+            List<Map<String, Object>> in = new ArrayList<>();
+            for (Item i : items) in.add(Map.of("seq", i.seq(), "kind", i.stem(), "student", i.student(), "answer", i.answer(), "box", i.box()));
+            JsonNode r = ai.json("essay", Prompts.VERSION, Prompts.render("essay", Map.of("grade", Prompts.grade(grade), "subject", subject, "items", mapper.writeValueAsString(in))), jpeg, pageId, 120, 8000);
+            List<EssayItem> out = new ArrayList<>();
+            for (JsonNode n : r.path("items")) out.add(new EssayItem(n.path("seq").asInt(-1), n.path("ok").asBoolean(false), text(n, "knowledge", 30), text(n, "cause", 500)));
+            List<Item> more = new ArrayList<>();
+            for (JsonNode n : r.path("more")) {
+                int[] b = box(n.path("box"));
+                String wrong = text(n, "student", 200), right = text(n, "answer", 200);
+                if (b != null && !wrong.isEmpty() && !right.isEmpty() && !wrong.equals(right) && more.size() < 20)
+                    more.add(new Item(900 + more.size(), "作文", text(n, "kind", 20), wrong, right, "wrong", b, "", "essay"));
+            }
+            Map<String, Object> review = new LinkedHashMap<>();
+            review.put("praise", list(r.path("praise")));
+            review.put("improve", list(r.path("improve")));
+            review.put("before", text(r, "before", 300));
+            review.put("after", text(r, "after", 500));
+            return new Essay(out, more, review);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new AiException("bad_input");
         }

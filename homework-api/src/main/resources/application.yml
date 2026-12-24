@@ -19,6 +19,8 @@ management:
   endpoint.health.show-details: never
 homework:
   data-dir: ${HOMEWORK_DATA_DIR:./data}
+  # 导出批改图和错题卷用的中文字体（镜像里装了霞鹜文楷，OFL 开源可商用）
+  font-path: ${HOMEWORK_FONT_PATH:/usr/share/fonts/truetype/lxgw-wenkai/LXGWWenKai-Regular.ttf}
   admin-password: ${HOMEWORK_ADMIN_PASSWORD:}
   # 静态目录，下面的 admin/ 是后台，try/ 是试用网页（正式环境不放）
   static-dir: ${HOMEWORK_STATIC_DIR:}
@@ -32,6 +34,8 @@ homework:
     api-key: ${HOMEWORK_AI_API_KEY:}
     vision-model: ${HOMEWORK_AI_VISION_MODEL:qwen3-vl-plus}
     text-model: ${HOMEWORK_AI_TEXT_MODEL:}
+    # 同时发给模型的请求数上限（一页会同时批上下两半）
+    max-concurrent: ${HOMEWORK_AI_MAX_CONCURRENT:6}
     provider-name: ${HOMEWORK_AI_PROVIDER_NAME:通义千问}
   wechat:
     app-id: ${HOMEWORK_WECHAT_APP_ID:}

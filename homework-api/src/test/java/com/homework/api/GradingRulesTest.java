@@ -40,6 +40,22 @@ class GradingRulesTest {
     }
 
     @Test
+    void stopsReadingWhenPhotoIsSideways() {
+        var got = new java.util.ArrayList<Grader.Item>();
+        var r = new Grader.ItemReader(new com.fasterxml.jackson.databind.ObjectMapper(), h -> h.rotate() == 0, got::add);
+        assertFalse(r.read("{\"photo\":\"ok\",\"rotate\":90,\"essay\":false,\"items\":[{\"stem\":\"1+1=\",\"student\":\"2\",\"verdict\":\"correct\",\"box\":[1,2,30,40]}"));
+        assertTrue(got.isEmpty());
+    }
+
+    @Test
+    void essayKeepsOnlyRealCorrections() {
+        var got = new java.util.ArrayList<Grader.Item>();
+        new Grader.ItemReader(new com.fasterxml.jackson.databind.ObjectMapper(), h -> h.essay(), got::add).read("{\"essay\":true,\"items\":[{\"kind\":\"essay\",\"stem\":\"错别字\",\"student\":\"座火车\",\"answer\":\"坐火车\",\"verdict\":\"wrong\",\"box\":[1,2,30,40]},"
+                + "{\"kind\":\"essay\",\"stem\":\"病句\",\"student\":\"很好\",\"answer\":\"很好\",\"verdict\":\"wrong\",\"box\":[1,2,30,40]},{\"kind\":\"essay\",\"stem\":\"用词\",\"student\":\"a\",\"answer\":\"b\",\"verdict\":\"unsure\",\"box\":[1,2,30,40]}]}");
+        assertEquals(java.util.List.of("座火车"), got.stream().map(Grader.Item::student).toList());
+    }
+
+    @Test
     void disagreementBecomesUnsure() {
         assertEquals("wrong", Grader.merge("wrong", "wrong"));
         assertEquals("unsure", Grader.merge("wrong", "correct"));

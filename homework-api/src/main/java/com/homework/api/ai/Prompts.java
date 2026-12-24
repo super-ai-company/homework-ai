@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class Prompts {
-    public static final String VERSION = "v1";
+    public static final String VERSION = "v2";
     private static final String[] GRADES = {"", "小学一年级", "小学二年级", "小学三年级", "小学四年级", "小学五年级", "小学六年级", "初中一年级", "初中二年级", "初中三年级"};
     private static final Map<String, String> CACHE = new ConcurrentHashMap<>();
 

@@ -55,6 +55,7 @@ public class TraceFilter extends OncePerRequestFilter {
             int status = failure != null ? 500 : res.getStatus();
             String uri = req.getRequestURI();
             boolean health = uri.startsWith("/actuator/health");
+            if (uri.startsWith("/api/files/")) uri = uri.substring(0, Math.min(12, uri.length())) + "/*"; // 图片地址不进日志
             String line = String.format("%s %s -> %d %dms ua=\"%s\"", req.getMethod(), uri, status, ms, ua(req));
             if (status >= 500) access.error(line);
             else if (ms >= (uri.endsWith("/practice") ? AI_SLOW_MS : SLOW_MS)) { // 出练习题要等模型

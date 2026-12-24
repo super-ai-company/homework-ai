@@ -31,13 +31,15 @@ public class MpController {
     private final MpAuth auth;
     private final Homeworks hw;
     private final Images images;
+    private final com.homework.api.service.Exports exports;
     private final AppProps props;
     private final RateLimiter limiter;
 
-    public MpController(MpAuth auth, Homeworks hw, Images images, AppProps props, RateLimiter limiter) {
+    public MpController(MpAuth auth, Homeworks hw, Images images, com.homework.api.service.Exports exports, AppProps props, RateLimiter limiter) {
         this.auth = auth;
         this.hw = hw;
         this.images = images;
+        this.exports = exports;
         this.props = props;
         this.limiter = limiter;
     }
@@ -74,6 +76,9 @@ public class MpController {
     @PostMapping("/mp/homeworks/{id}/submit") ApiResponse<?> submit(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.submit(uid, id); return done(); }
     @PostMapping("/mp/pages/{id}/retry") ApiResponse<?> retry(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.retry(uid, id); return done(); }
 
+    @GetMapping("/mp/pages/{id}/export") ApiResponse<?> exportPage(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.exportPage(uid, id)); }
+    @GetMapping("/mp/mistakes/export") ApiResponse<?> exportSheet(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam long childId, @RequestParam(defaultValue = "") String subject) { return ApiResponse.ok(hw.exportSheet(uid, childId, subject)); }
+
     @GetMapping("/mp/items/{id}") ApiResponse<?> item(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.item(uid, id)); }
     @PutMapping("/mp/items/{id}/verdict") ApiResponse<?> fix(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Fix b) { return ApiResponse.ok(hw.fix(uid, id, b.verdict())); }
     @PostMapping("/mp/items/{id}/explain") ApiResponse<?> explain(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.explain(uid, id)); }
@@ -93,6 +98,22 @@ public class MpController {
         String key = day + "/" + name;
         images.verify("p/" + key, e, s);
         return jpeg(images.read(key));
+    }
+    @GetMapping("/files/t/{day}/{name}")
+    ResponseEntity<byte[]> thumb(@PathVariable String day, @PathVariable String name, @RequestParam long e, @RequestParam String s) {
+        images.verify("t/" + day + "/" + name, e, s);
+        return jpeg(images.thumb(day + "/" + name));
+    }
+    // 导出的内容会随改判变化，不缓存
+    @GetMapping("/files/m/{page:\\d+}.jpg")
+    ResponseEntity<byte[]> marked(@PathVariable long page, @RequestParam long e, @RequestParam String s) {
+        images.verify("m/" + page + ".jpg", e, s);
+        return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.noStore()).body(exports.marked(page));
+    }
+    @GetMapping("/files/w/{child:\\d+}-{subject:\\d+}.pdf")
+    ResponseEntity<byte[]> sheet(@PathVariable long child, @PathVariable int subject, @RequestParam long e, @RequestParam String s) {
+        images.verify("w/" + child + "-" + subject + ".pdf", e, s);
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore()).body(exports.sheet(child, Homeworks.printSubject(subject)));
     }
     @GetMapping("/files/s/{area:\\d+-\\d+-\\d+-\\d+}/{day}/{name}")
     ResponseEntity<byte[]> strip(@PathVariable String area, @PathVariable String day, @PathVariable String name, @RequestParam long e, @RequestParam String s) {

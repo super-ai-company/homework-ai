@@ -127,12 +127,12 @@ public class Homeworks {
         var rows = db.list("SELECT h.id,h.title,h.created_at,"
                 + "GROUP_CONCAT(DISTINCT NULLIF(NULLIF(p.subject,'其他'),'') ORDER BY p.page_no SEPARATOR '、') subject,"
                 + "COUNT(DISTINCT p.id) pages,"
-                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.status='failed') failed, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
+                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.status='failed') failed, SUM(p.review IS NOT NULL) essays, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
                 + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT 20",
                 uid, childId, before <= 0 ? Long.MAX_VALUE : before);
         for (var r : rows) {
             r.put("counts", counts(Db.num(r.get("id"))));
-            r.put("image", images.url(Db.s(r.remove("imageKey"))));
+            r.put("image", images.thumbUrl(Db.s(r.remove("imageKey"))));
         }
         return rows;
     }
@@ -148,10 +148,11 @@ public class Homeworks {
         Map<String, Object> m = new LinkedHashMap<>();
         for (String k : List.of("id", "childId", "grade", "title", "createdAt")) m.put(k, h.get(k));
         m.put("counts", counts(hid));
-        var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
-        var items = db.list("SELECT id,page_id,seq,no,stem,student,answer,verdict,x0,y0,x1,y1,note,cause,hint,knowledge,user_fixed FROM hw_item WHERE homework_id=? ORDER BY page_id,seq", hid);
+        var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code,review FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
+        var items = db.list("SELECT id,page_id,kind,seq,no,stem,student,answer,verdict,x0,y0,x1,y1,note,cause,hint,knowledge,user_fixed FROM hw_item WHERE homework_id=? ORDER BY page_id,seq", hid);
         for (var p : pages) {
             p.put("image", images.url(Db.s(p.remove("imageKey"))));
+            p.put("review", review(p.get("review")));
             boolean settled = "done".equals(p.get("status"));
             p.put("items", items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).map(Homeworks::hideBlankAnswer)
                     // 复核没做完之前，有疑问的只说「核对中」，不先冤枉孩子
@@ -203,6 +204,41 @@ public class Homeworks {
         return hideBlankAnswer(r);
     }
 
+    /** 点评没写完之前库里是空对象，对外当作没有 */
+    private Map<?, ?> review(Object json) {
+        try {
+            Map<?, ?> m = json == null ? Map.of() : mapper.readValue(json.toString(), Map.class);
+            return m.isEmpty() ? null : m;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return null;
+        }
+    }
+
+    void saveReview(long pageId, Map<String, Object> review) {
+        try {
+            db.update("UPDATE hw_page SET review=? WHERE id=?", mapper.writeValueAsString(review), pageId);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public Map<String, Object> exportPage(long uid, long pageId) {
+        var p = db.must("作业页", "SELECT id,status FROM hw_page WHERE id=? AND user_id=?", pageId, uid);
+        if (!"done".equals(p.get("status"))) throw ApiException.bad("NOT_READY", "还没批完，请稍等");
+        return Map.of("url", images.exportUrl("m/" + pageId + ".jpg"));
+    }
+
+    private static final List<String> PRINT_SUBJECTS = List.of("", "数学", "语文", "英语", "物理", "化学", "生物", "历史", "地理", "道法", "其他");
+    public static String printSubject(int i) { return i >= 0 && i < PRINT_SUBJECTS.size() ? PRINT_SUBJECTS.get(i) : ""; }
+
+    public Map<String, Object> exportSheet(long uid, long childId, String subject) {
+        child(uid, childId);
+        String s = subject == null ? "" : subject;
+        long n = db.count("SELECT COUNT(*) FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id WHERE k.child_id=? AND k.mastered=0 AND i.kind='' AND (?='' OR k.subject=?)", childId, s, s);
+        if (n == 0) throw ApiException.bad("EMPTY", "没有要打印的错题");
+        return Map.of("url", images.exportUrl("w/" + childId + "-" + Math.max(0, PRINT_SUBJECTS.indexOf(s)) + ".pdf"), "count", Math.min(40, n));
+    }
+
     private List<?> steps(Object json) {
         try {
             return json == null ? List.of() : mapper.readValue(json.toString(), List.class);
@@ -243,7 +279,10 @@ public class Homeworks {
         try {
             var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")), 80);
             if (out.isEmpty()) throw new AiException("empty");
-            applyExplain(id, out.get(0), Db.s(r.get("verdict")));
+            Grader.Explain e = out.get(0);
+            String now = Db.s(r.get("verdict")); // 当时没复核成的先标了「请看一眼」，补讲解时一起定下来；家长改过的不动
+            applyExplain(id, e, now.equals("unsure") && !Db.b(r.get("userFixed")) ? e.verdict() : now);
+            if (now.equals("unsure") && !Db.b(r.get("userFixed")) && e.verdict().equals("wrong")) { r.put("knowledge", e.knowledge()); addMistake(r); }
         } catch (AiException e) {
             throw busy();
         }
@@ -252,7 +291,7 @@ public class Homeworks {
 
     static Grader.Item toItem(Map<String, Object> r) {
         return new Grader.Item(Db.i(r.get("seq")), Db.s(r.get("no")), Db.s(r.get("stem")), Db.s(r.get("student")), Db.s(r.get("answer")), Db.s(r.get("verdict")),
-                new int[]{Db.i(r.get("x0")), Db.i(r.get("y0")), Db.i(r.get("x1")), Db.i(r.get("y1"))}, Db.s(r.get("note")));
+                new int[]{Db.i(r.get("x0")), Db.i(r.get("y0")), Db.i(r.get("x1")), Db.i(r.get("y1"))}, Db.s(r.get("note")), Db.s(r.get("kind")));
     }
 
     void applyExplain(long itemId, Grader.Explain e, String verdict) {
@@ -268,6 +307,7 @@ public class Homeworks {
 
     public Map<String, Object> practice(long uid, long id) {
         var r = itemRow(uid, id);
+        if (!Db.s(r.get("kind")).isEmpty()) throw ApiException.bad("ESSAY", "作文里的错处不出练习题");
         if (!"wrong".equals(r.get("verdict"))) throw ApiException.bad("NOT_WRONG", "这道题不在错题里");
         var used = db.list("SELECT stem FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().map(x -> Db.s(x.get("stem"))).toList();
         if (used.size() >= 5) throw ApiException.bad("PRACTICE_MAX", "这道题已经练了 5 次，换一道吧");
@@ -305,6 +345,8 @@ public class Homeworks {
         m.put("subjects", db.list("SELECT subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 GROUP BY subject ORDER BY n DESC", childId));
         m.put("weak", db.list("SELECT knowledge,subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 AND knowledge<>'' GROUP BY knowledge,subject ORDER BY n DESC,knowledge LIMIT 6", childId));
         m.put("open", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=0", childId));
+        m.put("week", db.one("SELECT COUNT(DISTINCT p.id) pages,COALESCE(SUM(i.verdict='wrong'),0) wrong,COUNT(i.id) items FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id LEFT JOIN hw_item i ON i.page_id=p.id "
+                + "WHERE h.child_id=? AND p.status='done' AND p.created_at>=CURDATE()-INTERVAL WEEKDAY(CURDATE()) DAY", childId));
         m.put("mastered", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=1", childId));
         return m;
     }

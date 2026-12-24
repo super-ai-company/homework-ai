@@ -8,6 +8,7 @@ public class AppProps {
     @Value("${homework.data-dir:./data}") public String dataDir;
     @Value("${homework.admin-password:}") public String adminPassword;
     @Value("${homework.static-dir:}") public String staticDir;
+    @Value("${homework.font-path:/usr/share/fonts/truetype/lxgw-wenkai/LXGWWenKai-Regular.ttf}") public String fontPath;
     @Value("${homework.file-secret:}") public String fileSecret;
     @Value("${homework.daily-pages:30}") public int dailyPages;
     @Value("${homework.worker-threads:3}") public int workerThreads;
@@ -17,6 +18,7 @@ public class AppProps {
     @Value("${homework.ai.api-key:}") public String aiApiKey;
     @Value("${homework.ai.vision-model:}") public String visionModel;
     @Value("${homework.ai.text-model:}") public String textModel;
+    @Value("${homework.ai.max-concurrent:6}") public int aiMaxConcurrent;
     @Value("${homework.ai.provider-name:}") public String providerName;
 
     @Value("${homework.wechat.app-id:}") public String wechatAppId;

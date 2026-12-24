@@ -1,0 +1,30 @@
+{
+ "grade": 4,
+ "expect": [
+  {
+   "what": "答错的（第 2 题）",
+   "verdict": [
+    "wrong"
+   ],
+   "y": [
+    0,
+    1000
+   ],
+   "min": 1,
+   "max": 1
+  },
+  {
+   "what": "答对或请家长看",
+   "verdict": [
+    "correct",
+    "unsure"
+   ],
+   "y": [
+    0,
+    1000
+   ],
+   "min": 2,
+   "max": 2
+  }
+ ]
+}

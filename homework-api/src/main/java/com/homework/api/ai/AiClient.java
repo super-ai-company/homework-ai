@@ -38,15 +38,36 @@ public class AiClient {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).version(HttpClient.Version.HTTP_1_1).build();
     private final AtomicInteger failures = new AtomicInteger();
     private final AtomicLong openUntil = new AtomicLong();
+    private final java.util.concurrent.Semaphore gate;
 
     public AiClient(AppProps props, ObjectMapper mapper, Db db) {
         this.props = props;
         this.mapper = mapper;
         this.db = db;
+        this.gate = new java.util.concurrent.Semaphore(Math.max(1, props.aiMaxConcurrent), true);
     }
 
     /** @param image 可为空；有图时用视觉模型 */
     public JsonNode json(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
+        enter(timeoutSeconds);
+        try {
+            return doJson(purpose, version, prompt, image, pageId, timeoutSeconds, maxTokens);
+        } finally {
+            gate.release();
+        }
+    }
+
+    /** 排队等名额；等太久就当繁忙，不无限堆积。 */
+    private void enter(int seconds) {
+        try {
+            if (!gate.tryAcquire(seconds, java.util.concurrent.TimeUnit.SECONDS)) throw new AiException("busy");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AiException("interrupted");
+        }
+    }
+
+    private JsonNode doJson(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
         if (!props.aiConfigured()) throw new AiException("not_configured");
         if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
         String model = image != null ? props.visionModel : props.textModel();
@@ -89,10 +110,19 @@ public class AiClient {
     }
 
     /**
-     * 流式：每收到一段就把「到目前为止的全文」交给 onText。没开始输出前的 429/5xx 重试一次，开始后失败直接抛出，由任务队列整页重来。
+     * 流式：每收到一段就把「到目前为止的全文」交给 onText，它返回 false 就提前断开。没开始输出前的 429/5xx 重试一次，开始后失败直接抛出，由任务队列整页重来。
      * 总时限由看门狗断开，防止上游卡住占着线程。
      */
-    public void stream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Consumer<CharSequence> onText) {
+    public void stream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
+        enter(timeoutSeconds);
+        try {
+            doStream(purpose, version, prompt, image, pageId, timeoutSeconds, maxTokens, onText);
+        } finally {
+            gate.release();
+        }
+    }
+
+    private void doStream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
         if (!props.aiConfigured()) throw new AiException("not_configured");
         if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
         String model = props.visionModel;
@@ -131,14 +161,17 @@ public class AiClient {
                         String delta = c.path("delta").path("content").asText("");
                         if (delta.isEmpty()) continue;
                         all.append(delta);
-                        onText.accept(all);
+                        if (!onText.test(all)) {
+                            record(purpose, model, version, pageId, true, "stopped", t0, in, out);
+                            return;
+                        }
                     }
                 } finally {
                     dog.cancel(false);
                 }
                 if (timedOut.get()) { err = "timeout"; break; }
                 if (all.isEmpty()) { err = "empty"; continue; }
-                if (finish.equals("length") || all.lastIndexOf("}") < all.lastIndexOf("]")) { err = "truncated"; break; }
+                if (finish.equals("length")) { err = "truncated"; break; }
                 failures.set(0);
                 record(purpose, model, version, pageId, true, "", t0, in, out);
                 return;
