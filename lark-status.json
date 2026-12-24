@@ -1,15 +1,16 @@
 {
  "project": "homework-ai",
  "name": "红勾勾 · AI 批改作业小程序",
- "version": "1.1.1",
+ "version": "1.2.1",
  "status": "能做的都做完，试用环境在线；正式上架等老板三样资料",
  "updated": "2026-12-25",
  "trial": "https://homework.xmanx.com",
  "repo": "super-ai-company/homework-ai",
  "done": [
-  "需求 P0、P1 全部功能，逐条走查",
+  "需求 P0、P1 和 1.2 交互优化，功能逐条走查",
   "千问 Qwen4-Max 与 GPT 6.1 都通过批改评测",
   "自动测试、评测、构建、发版、备份",
+  "各页各状态自动检查（溢出、点击区）",
   "共同标准 shared/"
  ],
  "waiting_boss": [
