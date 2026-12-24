@@ -9,7 +9,7 @@ const password = ref(''), busy = ref(false), days = ref(7), data = ref<Overview 
 const fb = reactive({ handled: false, kind: '', page: 1, total: 0, list: [] as Feedback[] });
 const VERDICT: Record<string, string> = { correct: '对', wrong: '错', blank: '没写', unsure: '拿不准' };
 const PURPOSE: Record<string, string> = { grade: '初批', explain: '复核和讲解', practice: '出练习题', essay: '作文复核和点评' };
-const ERR: Record<string, string> = { BLURRY: '照片模糊', NOT_HOMEWORK: '不是作业', INTERNAL: '系统异常', AI_TIMEOUT: '模型超时', AI_BREAKER_OPEN: '模型连续失败，暂停中', AI_RATE_LIMITED: '模型限流', AI_NOT_CONFIGURED: '模型没配置', AI_TRUNCATED: '模型输出被截断', AI_BAD_JSON: '模型输出格式不对', AI_BUSY: '排队太久' };
+const ERR: Record<string, string> = { BLURRY: '照片模糊', NOT_HOMEWORK: '不是作业', INTERNAL: '系统异常', AI_TIMEOUT: '模型超时', AI_CONNECT: '连不上模型', AI_BREAKER_OPEN: '模型连续失败，暂停中', AI_RATE_LIMITED: '模型限流', AI_NOT_CONFIGURED: '模型没配置', AI_TRUNCATED: '模型输出被截断', AI_BAD_JSON: '模型输出格式不对', AI_BUSY: '排队太久' };
 const rate = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) + '%' : '-');
 const facts = computed(() => data.value ? [
   { k: '批改页数', v: data.value.pages.total, s: `完成 ${data.value.pages.done}，进行中 ${data.value.pages.running}` },

@@ -103,7 +103,7 @@ public class AiClient {
                 if (attempt == 0) Thread.sleep(code == 429 ? 3000 : 1200);
             }
         } catch (HttpTimeoutException e) {
-            err = "timeout";
+            err = e instanceof java.net.http.HttpConnectTimeoutException ? "connect" : "timeout"; // 连不上和答得慢分开记
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             err = "interrupted";
@@ -183,7 +183,7 @@ public class AiClient {
                 return;
             }
         } catch (HttpTimeoutException e) {
-            err = "timeout";
+            err = e instanceof java.net.http.HttpConnectTimeoutException ? "connect" : "timeout"; // 连不上和答得慢分开记
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             err = "interrupted";
@@ -210,7 +210,8 @@ public class AiClient {
         try {
             return http.send(req, h);
         } catch (HttpTimeoutException e) {
-            throw e;
+            if (!(e instanceof java.net.http.HttpConnectTimeoutException)) throw e;
+            return http.send(req, h);
         } catch (java.io.IOException e) {
             Thread.sleep(400);
             return http.send(req, h);

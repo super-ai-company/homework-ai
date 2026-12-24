@@ -17,7 +17,8 @@ if [ "$MODE" = build ]; then
   $S $H "$RUN homework-ci bash -c 'set -e; (cd homework-api && mvn -q -DskipTests clean package); (cd homework-admin && npm ci --no-audit --no-fund >/dev/null && npm run build >/dev/null); mkdir -p out/static; cp homework-api/target/app.jar deploy/Dockerfile.api out/; cp -R homework-admin/dist out/static/admin; node tools/preview/build-try.mjs out/static/try; chmod -R a+rX out' && docker build -q -t homework-api:$ARG -f $R/out/Dockerfile.api $R/out"
   exit
 fi
-$S $H "docker run -d --name $N-db --tmpfs /var/lib/mysql:size=1g -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4.13 >/dev/null; for i in \$(seq 60); do docker exec $N-db mysqladmin ping -uroot -h127.0.0.1 --silent >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1"
+NET=; [ "$MODE" != eval ] || NET="--network homework_default" # 只有这个网段能连到模型网关
+$S $H "docker run -d --name $N-db $NET --tmpfs /var/lib/mysql:size=1g -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4.13 >/dev/null; for i in \$(seq 60); do docker exec $N-db mysqladmin ping -uroot -h127.0.0.1 --silent >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1"
 RUN="$RUN --network container:$N-db"
 if [ "$MODE" = test ]; then $S $H "$RUN homework-ci tools/test.sh"
 else $S $H "$RUN -v /srv/data/compose/homework/secrets/homework.ai.api-key:/run/key:ro homework-ci bash -c 'export HOMEWORK_AI_BASE_URL=\${EVAL_URL:-http://192.168.1.84:18081/v1} HOMEWORK_AI_VISION_MODEL=\${EVAL_MODEL:-biz-main} HOMEWORK_AI_API_KEY=\$(cat /run/key); tools/restart.sh || exit 1; bad=0; for i in \$(seq $ARG); do python3 tools/eval.py || bad=1; done; grep -h ERROR homework-api/logs/error.log | head -5; exit \$bad'"
