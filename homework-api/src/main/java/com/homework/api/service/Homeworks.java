@@ -237,9 +237,14 @@ public class Homeworks {
     public Map<String, Object> exportSheet(long uid, long childId, String subject) {
         child(uid, childId);
         String s = subject == null ? "" : subject;
-        long n = db.count("SELECT COUNT(*) FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id WHERE k.child_id=? AND k.mastered=0 AND i.kind='' AND (?='' OR k.subject=?)", childId, s, s);
+        long n = printable(childId, s);
         if (n == 0) throw ApiException.bad("EMPTY", "没有要打印的错题");
         return Map.of("url", images.exportUrl("w/" + childId + "-" + Math.max(0, PRINT_SUBJECTS.indexOf(s)) + ".pdf"), "count", Math.min(40, n));
+    }
+
+    /** 作文里的错字没法单独出成一道题，不进重练卷 */
+    private long printable(long childId, String subject) {
+        return db.count("SELECT COUNT(*) FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id WHERE k.child_id=? AND k.mastered=0 AND i.kind='' AND (?='' OR k.subject=?)", childId, subject, subject);
     }
 
     private List<?> steps(Object json) {
@@ -340,13 +345,15 @@ public class Homeworks {
         String where = "";
         if (subject != null && !subject.isBlank()) { where += " AND k.subject=?"; a.add(subject); }
         if (knowledge != null && !knowledge.isBlank()) { where += " AND k.knowledge=?"; a.add(knowledge); }
-        var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height "
+        var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.kind,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height "
                 + "FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id WHERE k.user_id=? AND k.child_id=? AND k.mastered=? AND k.id<?" + where + " ORDER BY k.id DESC LIMIT 20", a.toArray());
         rows.forEach(images::putStrip);
+        String sub = subject == null ? "" : subject;
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("list", rows);
         m.put("subjects", db.list("SELECT subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 GROUP BY subject ORDER BY n DESC", childId));
-        m.put("weak", db.list("SELECT knowledge,subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 AND knowledge<>'' GROUP BY knowledge,subject ORDER BY n DESC,knowledge LIMIT 6", childId));
+        m.put("weak", db.list("SELECT knowledge,subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 AND knowledge<>'' AND (?='' OR subject=?) GROUP BY knowledge,subject ORDER BY n DESC,knowledge LIMIT 6", childId, sub, sub));
+        m.put("printable", printable(childId, sub));
         m.put("open", db.count("SELECT COUNT(*) FROM hw_mistake WHERE child_id=? AND mastered=0", childId));
         m.put("week", db.one("SELECT COUNT(DISTINCT p.id) pages,COALESCE(SUM(i.verdict='wrong'),0) wrong,COUNT(i.id) items FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id LEFT JOIN hw_item i ON i.page_id=p.id "
                 + "WHERE h.child_id=? AND p.status='done' AND p.created_at>=CURDATE()-INTERVAL WEEKDAY(CURDATE()) DAY", childId));

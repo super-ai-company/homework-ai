@@ -3,7 +3,7 @@ const F = require('../../utils/format');
 const app = getApp();
 
 Page({
-  data: { child: null, list: [], weak: [], subjects: [], open: 0, done: 0, week: {}, printing: false, mastered: false, subject: '', knowledge: '', loading: true, more: false, error: '' },
+  data: { child: null, list: [], weak: [], subjects: [], open: 0, printable: 0, done: 0, week: {}, printing: false, mastered: false, subject: '', knowledge: '', loading: true, more: false, error: '' },
   onShow() { this.load(); },
   onPullDownRefresh() { this.load().then(() => wx.stopPullDownRefresh()); },
 
@@ -13,7 +13,7 @@ Page({
       if (!c) { this.setData({ child: null, list: [], loading: false }); return null; }
       if (this.data.child && this.data.child.id !== c.id) this.setData({ list: [], subject: '', knowledge: '' });
       this.setData({ child: c });
-      return this.fetch(0).then((r) => this.setData({ list: r.list.map(view), weak: r.weak.map((w) => Object.assign({ key: w.subject + w.knowledge }, w)), subjects: r.subjects, open: r.open, done: r.mastered, week: r.week, more: r.list.length === 20, loading: false, error: '' }));
+      return this.fetch(0).then((r) => this.setData({ list: r.list.map(view), weak: r.weak.map((w) => Object.assign({ key: w.subject + w.knowledge }, w)), subjects: r.subjects, open: r.open, printable: r.printable, done: r.mastered, week: r.week, more: r.list.length === 20, loading: false, error: '' }));
     }).catch((e) => this.setData({ loading: false, error: e.message, list: [] }));
   },
   fetch(before) {
@@ -43,4 +43,4 @@ Page({
   shoot() { app.shoot('camera'); }
 });
 
-function view(r) { return { id: r.id, itemId: r.itemId, subject: r.subject, knowledge: r.knowledge, errorType: r.errorType, when: F.when(r.createdAt), strip: api.fileUrl(r.strip), ratio: r.stripRatio, mark: [{ id: r.itemId, verdict: 'wrong', x0: r.stripBox[0], y0: r.stripBox[1], x1: r.stripBox[2], y1: r.stripBox[3] }] }; }
+function view(r) { return { id: r.id, itemId: r.itemId, subject: r.subject, knowledge: r.knowledge, kind: r.kind, student: r.student, answer: r.answer, errorType: r.errorType, when: F.when(r.createdAt), strip: api.fileUrl(r.strip), ratio: r.stripRatio, mark: [{ id: r.itemId, verdict: 'wrong', x0: r.stripBox[0], y0: r.stripBox[1], x1: r.stripBox[2], y1: r.stripBox[3] }] }; }

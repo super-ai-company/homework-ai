@@ -121,6 +121,7 @@ public class Grader {
         if (student.isEmpty() && (verdict.equals("correct") || verdict.equals("wrong"))) verdict = "unsure";
         boolean essay = "essay".equals(n.path("kind").asText(""));
         if (essay && (!verdict.equals("wrong") || student.equals(answer))) return null; // 作文只收确定的错处
+        if (essay) box = loosen(box);
         Boolean exact = essay || student.isEmpty() ? null : Arithmetic.check(stem, student);
         if (exact != null) {
             verdict = exact ? "correct" : "wrong";
@@ -170,7 +171,7 @@ public class Grader {
                 int[] b = box(n.path("box"));
                 String wrong = text(n, "student", 200), right = text(n, "answer", 200);
                 if (b != null && !wrong.isEmpty() && !right.isEmpty() && !wrong.equals(right) && more.size() < 20)
-                    more.add(new Item(900 + more.size(), "作文", text(n, "kind", 20), wrong, right, "wrong", b, "", "essay"));
+                    more.add(new Item(900 + more.size(), "作文", text(n, "kind", 20), wrong, right, "wrong", loosen(b), "", "essay"));
             }
             Map<String, Object> review = new LinkedHashMap<>();
             review.put("praise", list(r.path("praise")));
@@ -199,6 +200,11 @@ public class Grader {
             return new Practice(s, String.valueOf(Arithmetic.value(s)), List.of());
         }
         return new Practice(s, a, list(r.path("steps")));
+    }
+
+    /** 模型给单个字定位常差半格到一格：作文的圈左右放宽，别圈到隔壁那个对的字上 */
+    private static int[] loosen(int[] b) {
+        return new int[]{Math.max(0, b[0] - 18), b[1], Math.min(1000, b[2] + 18), b[3]};
     }
 
     private static int[] box(JsonNode n) {

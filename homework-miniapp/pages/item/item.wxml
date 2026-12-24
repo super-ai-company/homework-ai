@@ -18,7 +18,7 @@
     <view wx:if="{{waiting}}" class="think"><view class="skeleton" style="height: 44rpx; width: 60%"></view><view class="skeleton" style="height: 120rpx; margin-top: 20rpx"></view><view class="sub" style="margin-top: 16rpx">正在写讲解</view></view>
     <block wx:else>
       <view wx:if="{{it.cause && (it.verdict === 'wrong' || it.verdict === 'unsure')}}" class="sec"><view class="sec-h"><text class="hl">{{it.verdict === 'wrong' ? '错在哪' : '说明'}}</text><text wx:if="{{it.errorType && it.verdict === 'wrong'}}" class="kind">{{it.errorType}}</text></view><view class="body">{{it.cause}}</view></view>
-      <view wx:if="{{it.hint && it.verdict !== 'correct'}}" class="sec"><view class="sec-h"><text class="hl">先想一想</text></view><view class="body">{{it.hint}}</view>
+      <view wx:if="{{(it.hint || it.verdict === 'blank') && it.verdict !== 'correct'}}" class="sec"><view class="sec-h"><text class="hl">先想一想</text></view><view class="body">{{it.hint || '先把题目读一遍，圈出已经知道的条件，想想第一步可以做什么。'}}</view>
         <view wx:if="{{it.verdict === 'blank'}}" class="sub" style="margin-top: 16rpx">没写的题不直接给答案。写完再拍一次，马上帮你批。</view></view>
 
       <view wx:if="{{it.steps.length && it.verdict !== 'correct'}}" class="sec">

@@ -76,6 +76,7 @@ E = [it("错别字", "座车", "wrong", 100, "坐车", kind="essay"), it("错别
 R = {"praise": ["好"], "improve": ["改"], "before": "甲", "after": "乙"}
 p = run(top=[head(E, essay=True, subject="语文")], bottom=[head(essay=True, subject="语文")], essay=[{"json": {"items": [{"seq": 1, "ok": True, "knowledge": "错别字", "cause": "用坐"}, {"seq": 2, "ok": False}], "more": [{"kind": "错别字", "student": "冲跨", "answer": "冲垮", "box": [500, 500, 560, 530]}, {"kind": "错别字", "student": "拿不准", "answer": "拿不住", "box": [500, 600, 560, 630]}], **R}}, {"json": {"items": [{"seq": 900, "ok": True, "knowledge": "错别字", "cause": "塌了"}, {"seq": 901, "ok": False}]}}])
 eq("作文：核实过的才圈，新发现的再核实", [i["student"] for i in p["items"]], ["座车", "冲跨"]); eq("作文有点评", p["review"], R)
+ms = req("GET", f"/api/mp/mistakes?childId={kid}&subject=%E8%AF%AD%E6%96%87", token=tok)[1]; eq("作文错字进错题本，但不进重练卷", (len(ms["list"]), ms["list"][0]["kind"], ms["printable"], {w["subject"] for w in ms["weak"]}), (2, "essay", 0, {"语文"}))
 eq("作文错处不出练习题", req("POST", f"/api/mp/items/{p['items'][0]['id']}/practice", {}, tok), (400, "ESSAY"))
 p = run(top=[head(essay=True)], bottom=[head()], essay=[{"json": {"items": [], **R}}]); eq("没有错字的作文也算批完", (p["status"], p["items"], p["review"]["praise"]), ("done", [], ["好"]))
 plan(practice=[{"json": {"stem": "17+25=", "answer": "41", "steps": ["乱"]}}]); eq("练习题答案算错时程序改正", req("POST", f"/api/mp/items/{wid}/practice", {}, tok)[1]["answer"], "42")

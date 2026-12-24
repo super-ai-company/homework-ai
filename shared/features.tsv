@@ -1,24 +1,24 @@
 # where: all=每端都有 端名=只在这些端(写原因) drop=不做(写原因)；各端列写 todo 或 done
 # id	功能	where	miniapp	admin	说明
-A1	免手机号登录，多个孩子和年级	miniapp	todo	-	家长端功能
-A2	拍照或相册，一次 1–6 页，可删可裁剪	miniapp	todo	-	家长端功能
-A3	横拍倒拍自动转正	miniapp	todo	-	家长端功能
-B1	红笔批在照片上，边批边落笔	miniapp	todo	-	家长端功能
-B2	有疑问的独立复核，拿不准标「请看一眼」	miniapp	todo	-	家长端功能
-B3	作文只圈错字病句，另写点评	miniapp	todo	-	家长端功能
-B4	放大看	miniapp	todo	-	家长端功能
-B5	把批改图发给老师	miniapp	todo	-	家长端功能
-C1	错在哪、先想一想、分步讲解	miniapp	todo	-	家长端功能
-C2	没写的题只给提示不给答案	miniapp	todo	-	家长端功能
-C3	再练一道同类题	miniapp	todo	-	家长端功能
-D1	一键改判；后台能看到并处理	all	todo	todo	
-D2	意见反馈；后台能看到并处理	all	todo	todo	
-E1	错题本：按学科和知识点筛，会了就划掉	miniapp	todo	-	家长端功能
-E2	打印重练卷（A4 PDF，答案另起一页）	miniapp	todo	-	家长端功能
-E3	本周小结	miniapp	todo	-	家长端功能
-F1	删除单次作业、删除孩子、注销清空	miniapp	todo	-	家长端功能
-F2	隐私说明、使用条款、AI 批改说明	miniapp	todo	-	家长端功能
-G1	用量、失败原因、模型耗时	admin	-	todo	运营功能，家长不需要看
+A1	免手机号登录，多个孩子和年级	miniapp	done	-	家长端功能
+A2	拍照或相册，一次 1–6 页，可删可裁剪	miniapp	done	-	家长端功能
+A3	横拍倒拍自动转正	miniapp	done	-	家长端功能
+B1	红笔批在照片上，边批边落笔	miniapp	done	-	家长端功能
+B2	有疑问的独立复核，拿不准标「请看一眼」	miniapp	done	-	家长端功能
+B3	作文只圈错字病句，另写点评	miniapp	done	-	家长端功能
+B4	放大看	miniapp	done	-	家长端功能
+B5	把批改图发给老师	miniapp	done	-	家长端功能
+C1	错在哪、先想一想、分步讲解	miniapp	done	-	家长端功能
+C2	没写的题只给提示不给答案	miniapp	done	-	家长端功能
+C3	再练一道同类题	miniapp	done	-	家长端功能
+D1	一键改判；后台能看到并处理	all	done	done	
+D2	意见反馈；后台能看到并处理	all	done	done	
+E1	错题本：按学科和知识点筛，会了就划掉	miniapp	done	-	家长端功能
+E2	打印重练卷（A4 PDF，答案另起一页）	miniapp	done	-	家长端功能
+E3	本周小结	miniapp	done	-	家长端功能
+F1	删除单次作业、删除孩子、注销清空	miniapp	done	-	家长端功能
+F2	隐私说明、使用条款、AI 批改说明	miniapp	done	-	家长端功能
+G1	用量、失败原因、模型耗时	admin	-	done	运营功能，家长不需要看
 X1	拍照搜题	drop	-	-	监管不允许直接给答案，也不是我们的定位
 X2	课程、视频、直播、支付	drop	-	-	需要办学类资质
 X3	班级群、排行榜	drop	-	-	和核心无关，且涉及未成年人数据

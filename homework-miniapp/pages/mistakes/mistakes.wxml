@@ -9,7 +9,7 @@
     <view class="chips"><view wx:for="{{weak}}" wx:key="key" class="chip {{knowledge === item.knowledge ? 'chip-on' : ''}}" data-k="{{item.knowledge}}" bindtap="pickWeak" aria-role="button">{{item.knowledge}} <text class="chip-n">{{item.n}}</text></view></view>
   </view>
 
-  <view wx:if="{{open > 0 && !mastered}}" class="btn btn-line print" bindtap="print" hover-class="press" aria-role="button">{{printing ? '正在排版' : '打印重练卷' + (subject ? '（' + subject + '）' : '')}}</view>
+  <view wx:if="{{printable > 0 && !mastered}}" class="btn btn-line print" bindtap="print" hover-class="press" aria-role="button">{{printing ? '正在排版' : '打印重练卷' + (subject ? '（' + subject + '）' : '')}}</view>
 
   <view class="row filter" wx:if="{{child}}">
     <view class="seg {{!mastered ? 'seg-on' : ''}}" data-m="{{0}}" bindtap="tab" aria-role="button">没弄懂</view>
@@ -23,7 +23,7 @@
   <view wx:if="{{loading && !list.length}}"><view class="skeleton" style="height: 280rpx; margin-bottom: 20rpx"></view><view class="skeleton" style="height: 280rpx"></view></view>
   <view wx:for="{{list}}" wx:key="id" class="card sheet" data-id="{{item.itemId}}" bindtap="openItem" hover-class="press">
     <view class="cut" style="height: {{686 * item.ratio}}rpx"><image class="cut-img" src="{{item.strip}}" mode="scaleToFill" lazy-load /><marks items="{{item.mark}}" ratio="{{item.ratio}}" width="{{686}}" /></view>
-    <view class="info row"><view class="grow"><view class="one know">{{item.knowledge || item.subject}}</view><view class="sub">{{item.errorType}}{{item.errorType ? ' · ' : ''}}{{item.when}}</view></view>
+    <view class="info row"><view class="grow"><view class="one know">{{item.kind === 'essay' ? item.student + ' → ' + item.answer : item.knowledge || item.subject}}</view><view class="sub">{{item.kind === 'essay' ? item.knowledge : item.errorType}}{{item.errorType ? ' · ' : ''}}{{item.when}}</view></view>
       <view class="mini" data-id="{{item.id}}" catchtap="master" hover-class="press" aria-role="button">{{mastered ? '放回去' : '会了'}}</view></view>
   </view>
   <view wx:if="{{more}}" class="link" bindtap="next">看更早的</view>
