@@ -43,6 +43,7 @@ public class Exports {
         var items = db.list("SELECT verdict,x0,y0,x1,y1 FROM hw_item WHERE page_id=? ORDER BY seq", pageId);
         try {
             BufferedImage src = ImageIO.read(new ByteArrayInputStream(images.read(Db.s(p.get("imageKey")))));
+            if (src == null) throw ApiException.notFound("照片已过期或不存在");
             int w = src.getWidth(), h = src.getHeight(), foot = Math.max(64, w * 72 / 1000);
             BufferedImage out = new BufferedImage(w, h + foot, BufferedImage.TYPE_INT_RGB);
             Graphics2D g = Pen.smooth(out.createGraphics());

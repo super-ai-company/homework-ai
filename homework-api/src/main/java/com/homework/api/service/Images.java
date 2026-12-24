@@ -96,7 +96,9 @@ public class Images {
     }
 
     /** 顺时针转 90/180/270 度，存成新文件。 */
-    public Saved rotate(String key, int degrees) {
+    public Saved rotate(String key, int degrees) { return heavy(() -> turn(key, degrees)); }
+
+    private Saved turn(String key, int degrees) {
         try {
             return store(Thumbnails.of(new ByteArrayInputStream(read(key))).scale(1).rotate(degrees).imageType(BufferedImage.TYPE_INT_RGB).asBufferedImage());
         } catch (IOException e) {
@@ -150,6 +152,7 @@ public class Images {
     public byte[] strip(String key, Strip r) {
         try {
             BufferedImage img = ImageIO.read(new ByteArrayInputStream(read(key)));
+            if (img == null) throw ApiException.notFound("照片已过期或不存在");
             int w = img.getWidth(), h = img.getHeight(), x = r.x0 * w / 1000, y = r.y0 * h / 1000;
             BufferedImage cut = img.getSubimage(x, y, Math.max(1, r.x1 * w / 1000 - x), Math.max(1, r.y1 * h / 1000 - y));
             return jpeg(cut.getWidth() > 1080 ? Thumbnails.of(cut).width(1080).asBufferedImage() : cut, 0.82);

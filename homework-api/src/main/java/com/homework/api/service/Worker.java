@@ -87,6 +87,7 @@ public class Worker {
         // 先查编号再按主键改：按状态直接改会锁住整段索引，和批改线程互相等锁
         for (var p : db.list("SELECT id FROM hw_page WHERE status='grading' AND claimed_at<? AND attempts>=?", stale, GIVE_UP_ATTEMPTS))
             db.update("UPDATE hw_page SET status='failed',error_code='INTERNAL' WHERE id=? AND status='grading' AND claimed_at<?", p.get("id"), stale);
+        for (var p : db.list("SELECT id FROM hw_page WHERE status='explaining' AND claimed_at<? AND attempts>=?", stale, GIVE_UP_ATTEMPTS)) settle(p.get("id"));
         for (var p : db.list("SELECT id,status,attempts FROM hw_page WHERE (status='pending' AND (claimed_at IS NULL OR claimed_at<NOW(3)-INTERVAL 4 SECOND)) OR (status IN ('grading','explaining') AND claimed_at<?) ORDER BY id LIMIT 5", stale)) {
             String st = Db.s(p.get("status"));
             // 初批已完成、只差讲解的，接着讲解，不重批
@@ -128,10 +129,14 @@ public class Worker {
             db.update("DELETE FROM hw_item WHERE page_id=?", page.get("id")); // 批了一半的不给看
         // 复核、讲解没成：再排一次；还不成就先交对错。没复核过的「错」不能算数，标成「请看一眼」，点开时再补讲解
         if (Db.i(page.get("attempts")) <= MAX_ATTEMPTS && db.update("UPDATE hw_page SET claimed_at=NOW(3)-INTERVAL ? SECOND WHERE id=? AND status='explaining'", STALE_MINUTES * 60 - 4, page.get("id")) == 1) return;
-        if (db.update("UPDATE hw_page SET status='done' WHERE id=? AND status='explaining'", page.get("id")) == 1) {
-            db.update("UPDATE hw_item SET verdict='unsure',ai_verdict='unsure' WHERE page_id=? AND verdict='wrong' AND cause='' AND user_fixed=0", page.get("id"));
-            collectMistakes(page.get("id"));
-        }
+        settle(page.get("id"));
+    }
+
+    /** 复核做不下去了：先交对错，没核实过的「错」改成「请看一眼」。 */
+    private void settle(Object id) {
+        if (db.update("UPDATE hw_page SET status='done' WHERE id=? AND status='explaining'", id) != 1) return;
+        db.update("UPDATE hw_item SET verdict='unsure',ai_verdict='unsure' WHERE page_id=? AND verdict='wrong' AND cause='' AND user_fixed=0", id);
+        collectMistakes(id);
     }
 
     /** 上下两半的结果汇到一起：重叠带去重，编号错开，任一半发现照片是歪的就都停下。 */
@@ -193,10 +198,11 @@ public class Worker {
             page.put("imageKey", up.key());
             s = gradeHalves(page, images.read(up.key()), false);
         }
-        boolean ok = s.photos.contains("ok");
+        // 半页空白没关系，半页看不清不行：不能悄悄少批半页
+        boolean blurry = s.photos.contains("blurry"), ok = s.photos.contains("ok") && !blurry;
         if (!ok || s.items.isEmpty() && !s.essay) {
             db.update("DELETE FROM hw_item WHERE page_id=?", id);
-            db.update("UPDATE hw_page SET status='failed',error_code=? WHERE id=?", !ok && s.photos.contains("blurry") ? "BLURRY" : "NOT_HOMEWORK", id);
+            db.update("UPDATE hw_page SET status='failed',error_code=? WHERE id=?", blurry ? "BLURRY" : "NOT_HOMEWORK", id);
             return false;
         }
         page.put("essay", s.essay || s.items.stream().anyMatch(i -> i.kind().equals("essay")));
@@ -256,7 +262,7 @@ public class Worker {
             }
         }
         // 初批说错、复核说对：再独立看第三次（没写的不参与，免得把漏填的说成对），两次都说对就算对；只会替孩子翻案，不会加判错
-        if (!disputed.isEmpty()) for (Grader.Explain e : grader.explain(img, grade, subject, disputed.subList(0, Math.min(EXPLAIN_BATCH, disputed.size())), id, 90))
+        for (int from = 0; from < disputed.size(); from += EXPLAIN_BATCH) for (Grader.Explain e : grader.explain(img, grade, subject, disputed.subList(from, Math.min(disputed.size(), from + EXPLAIN_BATCH)), id, 90))
             if (e.verdict().equals("correct")) db.update("UPDATE hw_item SET verdict='correct',ai_verdict='correct' WHERE page_id=? AND seq=? AND user_fixed=0 AND verdict='unsure'", id, e.seq());
         collectMistakes(id);
         db.update("UPDATE hw_page SET status='done',explained=1 WHERE id=? AND status='explaining'", id);
@@ -269,7 +275,7 @@ public class Worker {
         for (var r : rows) {
             var hit = find(e, Db.i(r.get("seq")));
             if (hit == null || !hit.ok()) db.update("DELETE FROM hw_item WHERE id=? AND user_fixed=0", r.get("id"));
-            else db.update("UPDATE hw_item SET cause=?,knowledge=?,error_type='书写格式' WHERE id=?", hit.cause(), hit.knowledge(), r.get("id"));
+            else db.update("UPDATE hw_item SET cause=?,knowledge=?,error_type='书写格式' WHERE id=? AND user_fixed=0", hit.cause(), hit.knowledge(), r.get("id"));
         }
         homeworks.saveReview(id, e.review());
         // 复核时新发现的错字，也要再核实一次

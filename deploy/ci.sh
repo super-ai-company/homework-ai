@@ -11,7 +11,7 @@ R=/tmp/homework-ci-$$; N=t-homework-$$
 trap '$S $H "docker rm -f $N-db $N-run >/dev/null 2>&1; docker run --rm -v ${R:?}:/x alpine sh -c \"rm -rf /x/* /x/.[!.]*\" >/dev/null 2>&1; rmdir $R" || true' EXIT
 # 上次被强行打断留下的（超过 2 小时），先清掉
 $S $H 'for d in $(find /tmp -maxdepth 1 -name "homework-ci-*" -mmin +120 2>/dev/null); do n=${d##*-}; docker rm -f t-homework-$n-db t-homework-$n-run >/dev/null 2>&1; docker run --rm -v "$d":/x alpine sh -c "rm -rf /x/* /x/.[!.]*"; rmdir "$d"; done' || true
-{ git ls-files -co --exclude-standard; [ "$MODE" != eval ] || ls tools/fixtures/real*.jpg 2>/dev/null || true; } | while read -r f; do [ -e "$f" ] && echo "$f"; done | COPYFILE_DISABLE=1 tar --no-xattrs -czf - -T - | $S $H "mkdir -m 700 $R && tar -xzf - -C $R"
+{ git ls-files -co --exclude-standard; [ "$MODE" != eval ] || ls tools/fixtures/real*.jpg 2>/dev/null || true; } | while read -r f; do [ ! -e "$f" ] || echo "$f"; done | COPYFILE_DISABLE=1 tar --no-xattrs -czf - -T - | $S $H "mkdir -m 700 $R && tar -xzf - -C $R"
 $S $H "docker build -q -t homework-ci -f $R/deploy/Dockerfile.ci $R/deploy >/dev/null"
 RUN="docker run --rm --name $N-run -v $R:/w -v homework-m2:/root/.m2 -v homework-npm:/root/.npm"
 if [ "$MODE" = build ]; then

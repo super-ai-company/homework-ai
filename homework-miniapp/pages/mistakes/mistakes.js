@@ -10,7 +10,7 @@ Page({
   load() {
     return app.refresh().then(() => {
       const c = app.child();
-      if (!c) { this.setData({ child: null, list: [], loading: false }); return null; }
+      if (!c) { this.setData({ child: null, list: [], weak: [], subjects: [], open: 0, printable: 0, loading: false }); return null; }
       if (this.data.child && this.data.child.id !== c.id) this.setData({ list: [], subject: '', knowledge: '' });
       this.setData({ child: c });
       return this.fetch(0).then((r) => this.setData({ list: r.list.map(view), weak: r.weak.map((w) => Object.assign({ key: w.subject + w.knowledge }, w)), subjects: r.subjects, open: r.open, printable: r.printable, done: r.mastered, week: r.week, more: r.list.length === 20, loading: false, error: '' }));
@@ -35,7 +35,7 @@ Page({
   },
   /** 题目重新排成 A4，不带孩子写过的答案；答案单独一页。打开后右上角可以打印或转发 */
   print() {
-    if (this.data.printing) return;
+    if (this.data.printing || !this.data.child) return;
     this.setData({ printing: true });
     api.exportSheet(this.data.child.id, this.data.subject).then((r) => F.download(api.fileUrl(r.url))).then((filePath) => wx.openDocument({ filePath, fileType: 'pdf', showMenu: true, fail: () => F.toast(null, '这台手机打不开 PDF') }))
       .catch(F.toast).then(() => this.setData({ printing: false }));

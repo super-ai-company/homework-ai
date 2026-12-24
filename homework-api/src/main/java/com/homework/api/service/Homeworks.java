@@ -92,7 +92,7 @@ public class Homeworks {
         if (Db.b(h.get("submitted"))) throw ApiException.bad("SUBMITTED", "这次作业已经提交了");
         if (pageNo < 1 || pageNo > MAX_PAGES) throw ApiException.bad("PAGE_INVALID", "一次最多 " + MAX_PAGES + " 页");
         // 没提交的草稿也占地方：一天最多传额度的两倍
-        if (db.count("SELECT COUNT(*) FROM hw_page WHERE user_id=? AND created_at>=CURDATE()", uid) >= props.dailyPages * 2L) throw quota();
+        if (db.count("SELECT COUNT(*) FROM hw_page WHERE user_id=? AND created_at>=CURDATE()", uid) >= props.dailyPages * 2L) throw new ApiException(429, "QUOTA", "今天传的照片太多了，明天再来吧");
         var s = images.save(raw);
         var old = db.one("SELECT image_key FROM hw_page WHERE homework_id=? AND page_no=?", hid, pageNo);
         try { // 断网重传同一页时覆盖
@@ -236,10 +236,11 @@ public class Homeworks {
 
     public Map<String, Object> exportSheet(long uid, long childId, String subject) {
         child(uid, childId);
-        String s = subject == null ? "" : subject;
+        String s = subject == null ? "" : subject.trim();
+        if (!PRINT_SUBJECTS.contains(s)) throw ApiException.bad("SUBJECT_INVALID", "没有这个学科");
         long n = printable(childId, s);
         if (n == 0) throw ApiException.bad("EMPTY", "没有要打印的错题");
-        return Map.of("url", images.exportUrl("w/" + childId + "-" + Math.max(0, PRINT_SUBJECTS.indexOf(s)) + ".pdf"), "count", Math.min(40, n));
+        return Map.of("url", images.exportUrl("w/" + childId + "-" + PRINT_SUBJECTS.indexOf(s) + ".pdf"), "count", Math.min(40, n));
     }
 
     /** 作文里的错字没法单独出成一道题，不进重练卷 */
@@ -348,7 +349,7 @@ public class Homeworks {
         var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.kind,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height "
                 + "FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id WHERE k.user_id=? AND k.child_id=? AND k.mastered=? AND k.id<?" + where + " ORDER BY k.id DESC LIMIT 20", a.toArray());
         rows.forEach(images::putStrip);
-        String sub = subject == null ? "" : subject;
+        String sub = subject == null ? "" : subject.trim();
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("list", rows);
         m.put("subjects", db.list("SELECT subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 GROUP BY subject ORDER BY n DESC", childId));

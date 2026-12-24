@@ -5,6 +5,7 @@ import com.homework.api.common.ApiResponse;
 import com.homework.api.common.RateLimiter;
 import com.homework.api.common.TraceFilter;
 import com.homework.api.config.AppProps;
+import com.homework.api.service.Exports;
 import com.homework.api.service.Homeworks;
 import com.homework.api.service.Images;
 import com.homework.api.service.MpAuth;
@@ -31,11 +32,11 @@ public class MpController {
     private final MpAuth auth;
     private final Homeworks hw;
     private final Images images;
-    private final com.homework.api.service.Exports exports;
+    private final Exports exports;
     private final AppProps props;
     private final RateLimiter limiter;
 
-    public MpController(MpAuth auth, Homeworks hw, Images images, com.homework.api.service.Exports exports, AppProps props, RateLimiter limiter) {
+    public MpController(MpAuth auth, Homeworks hw, Images images, Exports exports, AppProps props, RateLimiter limiter) {
         this.auth = auth;
         this.hw = hw;
         this.images = images;

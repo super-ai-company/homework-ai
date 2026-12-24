@@ -47,6 +47,7 @@ eq("错题自动进错题本", len(req("GET", f"/api/mp/mistakes?childId={kid}",
 wid = p["items"][1]["id"]
 p = run(top=[head([it("甲题", "x", "wrong", 100, "y"), it("乙题", "x", "wrong", 200, "y")])], explain=[ex((1, "x", "correct", "x"), (2, "x", "correct", "x")), ex((1, "x", "correct", "x"), (2, "x", "unsure", "x"))])
 eq("两次说对就翻案，否则请看一眼", [i["verdict"] for i in p["items"]], ["correct", "unsure"])
+many = [it(f"第{i}题", "x", "wrong", 60 + 30 * i, "y") for i in range(12)]; alls = ex(*[(i, "x", "correct", "x") for i in range(1, 13)]); p = run(top=[head(many)], explain=[alls]); eq("争议题超过 10 道也全部裁决", [i["verdict"] for i in p["items"]], ["correct"] * 12)
 p = run(top=[head([it("填数", "", "blank", 100, "12345")])], explain=[ex((1, "填了一半", "wrong", "12345"))])
 eq("初批没写的，复核后也不露答案", (brief(p), req("GET", f"/api/mp/items/{p['items'][0]['id']}", token=tok)[1]["steps"]), ([("unsure", "")], []))
 r = run(top=[head([it("填数", "", "blank", 100, "12345")])], explain=[ex((1, "画对了", "correct", "12345"))]); eq("没写的不会被翻成对", brief(r), [("unsure", "")])
@@ -71,6 +72,7 @@ p = run(top=[{**head([it("1+1=", "2", "correct", 100)]), "model": "cheap-one"}])
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = int(sql(f"select homework_id from hw_page where id={p['id']}")); req("POST", f"/api/mp/pages/{p['id']}/retry", {}, tok)
 eq("点再批一次能好", wait(hid)["status"], "done")
 eq("照片糊", run(top=[head(photo="blurry")], bottom=[head(photo="blurry")])["errorCode"], "BLURRY")
+p = run(top=[head([it("1+1=", "2", "correct", 100)])], bottom=[head(photo="blurry")]); eq("半页看不清：请重拍，不悄悄少批半页", (p["status"], p["errorCode"], p["items"]), ("failed", "BLURRY", []))
 eq("只有半页有字也能批", run(top=[head(photo="not_homework")], bottom=[head([it("1+1=", "2", "correct", 700)])])["status"], "done")
 E = [it("错别字", "座车", "wrong", 100, "坐车", kind="essay"), it("错别字", "很好", "wrong", 200, "真好", kind="essay")]
 R = {"praise": ["好"], "improve": ["改"], "before": "甲", "after": "乙"}
@@ -88,6 +90,8 @@ u = req("GET", f"/api/mp/mistakes/export?childId={kid}", token=tok)[1]["url"]; p
 eq("换成别的孩子打不开", req("GET", u.replace(f"/w/{kid}-", f"/w/{kid + 1}-"))[0], 403)
 w = req("GET", f"/api/mp/mistakes?childId={kid}", token=tok)[1]["week"]; eq("本周小结有数", w["pages"] > 5 and w["wrong"] > 0, True)
 # 批到一半删作业、服务重启
+hid = submit(); wait(hid); sql(f"update hw_page set status='explaining',attempts=7,claimed_at=now()-interval 9 minute where homework_id={hid}"); eq("讲解反复崩的页不卡队列", wait(hid)["status"], "done")
+eq("乱填学科不给打印", req("GET", f"/api/mp/mistakes/export?childId={kid}&subject=x", token=tok)[0], 400)
 plan(top=[{**head([it("1+1=", "3", "wrong", 100)]), "delay": 2}]); hid = submit(); time.sleep(1); eq("批到一半删作业", req("DELETE", f"/api/mp/homeworks/{hid}", token=tok)[0], 200); time.sleep(3)
 eq("删掉的不会再冒出来", sql(f"select (select count(*) from hw_item where homework_id={hid})+(select count(*) from hw_page where homework_id={hid})"), "0")
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = submit(); wait(hid)

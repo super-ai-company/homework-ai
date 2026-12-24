@@ -60,6 +60,10 @@ Page({
 
 function view(r) {
   const c = r.counts, todo = c.wrong + c.blank + c.unsure;
-  const state = r.waiting > 0 ? 'busy' : r.failed >= r.pages ? 'failed' : todo ? '' : c.correct ? 'perfect' : r.essays > 0 ? 'essay' : 'perfect';
+  let state = 'perfect';
+  if (r.waiting > 0) state = 'busy';
+  else if (r.failed >= r.pages) state = 'failed';
+  else if (todo) state = '';
+  else if (r.essays > 0) state = 'essay'; // 有作文点评就提示去看，别被「全对」盖住
   return { id: r.id, title: r.title, subject: r.subject || '', bad: r.failed, pages: r.pages, when: F.when(r.createdAt), image: api.fileUrl(r.image), todo, state };
 }

@@ -63,7 +63,10 @@ public class AiClient {
     /** 排队等名额；等太久就当繁忙，不无限堆积。 */
     private void enter(int seconds) {
         try {
-            if (!gate.tryAcquire(Math.max(5, seconds / 5), java.util.concurrent.TimeUnit.SECONDS)) throw new AiException("busy");
+            if (!gate.tryAcquire(Math.max(5, seconds / 5), java.util.concurrent.TimeUnit.SECONDS)) {
+                ailog.warn("排队等模型超时，max-concurrent={}", props.aiMaxConcurrent);
+                throw new AiException("busy");
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new AiException("interrupted");
@@ -140,8 +143,10 @@ public class AiClient {
         int in = 0, out = 0;
         var timedOut = new java.util.concurrent.atomic.AtomicBoolean();
         try {
-            HttpRequest req = build(asked, prompt, image, timeoutSeconds, maxTokens, true);
             for (int attempt = 0; attempt < 2; attempt++) {
+                int left = timeoutSeconds - (int) ((System.currentTimeMillis() - t0) / 1000);
+                if (attempt > 0 && left < 15) break;
+                HttpRequest req = build(asked, prompt, image, left, maxTokens, true);
                 var res = send(req, HttpResponse.BodyHandlers.ofInputStream());
                 int code = res.statusCode();
                 if (code / 100 != 2) {

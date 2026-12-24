@@ -13,10 +13,10 @@ MINI = ROOT / "homework-miniapp"
 wxss = [p for p in MINI.rglob("*.wxss")]
 for p in wxss:
     s = unquote(p.read_text("utf-8")); name = p.relative_to(ROOT)
-    for h in set(re.findall(r"#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})\b", s)):
-        full = (h if len(h) == 6 else "".join(c * 2 for c in h)).upper()
+    for h in set(re.findall(r"#([0-9A-Fa-f]{8}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{3,4})\b", s)):
+        full = (h[:6] if len(h) >= 6 else "".join(c * 2 for c in h[:3])).upper()
         if full not in colors: bad.append(f"{name} 用了标准外的颜色 #{h}")
-    small = [int(x) for x in re.findall(r"font-size:\s*(\d+)rpx", s) if int(x) < S["type"]["min"]]
+    small = [float(x) for x in re.findall(r"font-size:\s*([\d.]+)rpx", s) if float(x) < S["type"]["min"]]
     if small: bad.append(f"{name} 有小于 {S['type']['min']}rpx 的字：{small}")
 marks = unquote((MINI / "components/marks/marks.wxss").read_text("utf-8")); pen = (ROOT / "homework-api/src/main/java/com/homework/api/service/Pen.java").read_text("utf-8")
 for k in ("tick", "tick2", "ring", "ring2"):
