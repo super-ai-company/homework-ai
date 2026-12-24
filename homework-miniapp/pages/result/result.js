@@ -61,7 +61,7 @@ Page({
   /** 点「错 4」跳到列表里第一处还没弄懂的 */
   jump(e) {
     const same = this.data.todo.filter((i) => i.verdict === e.currentTarget.dataset.v), hit = same.filter((i) => !i.done)[0] || same[0];
-    wx.pageScrollTo({ selector: '#it-' + hit.id, offsetTop: -12, duration: 260 });
+    if (hit) wx.pageScrollTo({ selector: '#it-' + hit.id, offsetTop: -12, duration: 260 });
   },
   /** 从第一处还没弄懂的开始，一处一处往下看；这页看完接着看别的页 */
   walk() {

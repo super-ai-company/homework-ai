@@ -106,7 +106,7 @@ Page({
   /** 对完答案自己说：做对了就把原题划掉，没做对就把步骤全部展开再看一遍 */
   judge(e) {
     const d = e.currentTarget.dataset, right = !!d.r, id = this.id;
-    this.src.practiced(d.id, right, id).then(() => {
+    this.src.practiced(d.id, right).then(() => {
       if (id !== this.id) return;
       const it = this.data.it;
       const list = it.practices.map((p) => (p.id === d.id ? Object.assign({}, p, { result: right ? 1 : 0, asked: true }) : p));

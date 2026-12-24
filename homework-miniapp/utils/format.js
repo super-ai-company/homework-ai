@@ -13,12 +13,13 @@ function when(s) {
 }
 
 const NUM = '[0-9０-９a-zA-Z)）\\]²³%％°.…]', NEXT = '[0-9０-９a-zA-Z(（\\[{√_?？]';
+const SIGN = { '-': '−', '－': '−', '–': '−', '＝': '=', '＋': '+' };
 const OPS = new RegExp('(' + NUM + ')\\s*([+×÷=≈<>＝＋]|[-－−–])\\s*(?=' + NEXT + '|$)', 'g');
 /** 算式排成课本的样子：52-28= → 52 − 28 =。只动运算符号，不碰 2026-12-24、a-b 这类连写。 */
 function math(s) {
   const t = s === undefined || s === null ? '' : String(s);
-  if (!/[=＝≈<>×÷＋+]/.test(t) || /[a-zA-Z]{2,}-[a-zA-Z]/.test(t)) return t;
-  let out = t.replace(OPS, (_, a, op) => a + ' ' + (/[-－−–]/.test(op) ? '−' : op === '＝' ? '=' : op === '＋' ? '+' : op) + ' ');
+  if (!/[=＝≈<>×÷＋+]/.test(t) || /[a-zA-Z]{2,}-[a-zA-Z]|\d{4}-\d{1,2}-\d{1,2}/.test(t)) return t;
+  let out = t.replace(OPS, (_, a, op) => a + ' ' + (SIGN[op] || op) + ' ');
   out = out.replace(/(\S?)\s*([=≈])\s*[-－–−](?=\d)/g, (_, a, e) => (a ? a + ' ' : '') + e + ' −').replace(/^=\s*(?=\S)/, '= ');
   return out.replace(/ {2,}/g, ' ').trim();
 }

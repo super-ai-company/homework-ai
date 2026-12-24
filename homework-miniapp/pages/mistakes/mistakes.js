@@ -50,8 +50,10 @@ Page({
   },
   /** 就地划掉或放回去：先画上，存不成再退回来 */
   master(e) {
-    const id = e.currentTarget.dataset.id, i = this.data.list.findIndex((x) => x.id === id), next = !this.data.list[i].done;
-    const put = (done, by) => this.setData({ ['list[' + this.data.list.findIndex((x) => x.id === id) + '].done']: done, open: this.data.open - by, done: this.data.done + by });
+    const id = e.currentTarget.dataset.id, at = () => this.data.list.findIndex((x) => x.id === id);
+    if (at() < 0) return;
+    const next = !this.data.list[at()].done;
+    const put = (done, by) => { const i = at(); if (i >= 0) this.setData({ ['list[' + i + '].done']: done, open: this.data.open - by, done: this.data.done + by }); }; // 列表已经换过就不用退，新数据本来就对
     put(next, next ? 1 : -1);
     if (next && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
     api.master(id, next).catch((err) => { put(!next, next ? -1 : 1); F.toast(err); });

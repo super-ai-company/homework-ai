@@ -31,7 +31,6 @@ Page({
       this.show(h.pick, rows.some((r) => !(r.waiting > 0) && r.failed < r.pages));
       if (rows.some((r) => r.waiting > 0)) this.poll = setTimeout(() => this.load(), 4000);
     }).catch((e) => {
-      if (this.data.paper === 'blank') this.sample();
       this.setData({ loading: false, error: e.message, child: this.data.child || app.child() });
     });
   },

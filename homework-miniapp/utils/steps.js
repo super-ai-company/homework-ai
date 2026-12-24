@@ -8,6 +8,5 @@ module.exports = {
   around(id) {
     const i = at(id), one = i < 0 || ids.length < 2;
     return { no: i + 1, all: ids.length, prev: one || i === 0 ? '' : ids[i - 1], next: one || i === ids.length - 1 ? '' : ids[i + 1], one, from };
-  },
-  size: () => ids.length
+  }
 };

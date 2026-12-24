@@ -147,7 +147,9 @@ public class Images {
             int left = s.x0, w = s.x1 - s.x0, h = (int) Math.round(ratio * w * pageW / pageH);
             if (y1 - y0 + 20 > h) { left = 0; w = 1000; h = (int) Math.round(ratio * 1000 * pageW / pageH); }
             h = Math.max(20, Math.min(1000, h));
-            int top = Math.max(0, Math.min(1000 - h, (y0 + y1) / 2 - h * 6 / 10));
+            int top = (y0 + y1) / 2 - h * 6 / 10; // 上面多留一点给题干
+            if (top + h < y1 + 10) top = Math.min(y1 + 10 - h, y0 - 10); // 作答很高时先保证作答处露全
+            top = Math.max(0, Math.min(1000 - h, top));
             return new Strip(left, top, left + w, top + h);
         }
         /** 作答位置在截图里的千分比坐标 */

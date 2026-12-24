@@ -107,6 +107,13 @@ module.exports = {
    "answer": "7",
    "verdict": "unsure",
    "cause": "这个数字像 7，也像 1。如果写的是 7，就对了。",
+   "practice": {
+    "stem": "72 ÷ 8 =",
+    "answer": "9",
+    "steps": [
+     "想口诀“八九七十二”，所以 72 ÷ 8 = 9。"
+    ]
+   },
    "steps": [],
    "x0": 697,
    "y0": 337,

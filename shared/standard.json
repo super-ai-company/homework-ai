@@ -1,7 +1,7 @@
 {
  "_note": "唯一标准。先改这里，再跑 python3 shared/sync.py 写进各端；发版前 xm-standard check 会核对。",
  "ui_version": "1.2",
- "app_version": "1.2.0",
+ "app_version": "1.2.1",
  "surfaces": {
   "miniapp": "微信小程序（试用网页 /try/ 是同一份源码）",
   "admin": "管理后台（只给运营看）"
