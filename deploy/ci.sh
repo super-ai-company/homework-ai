@@ -1,5 +1,6 @@
 #!/bin/bash
 # 把当前代码送到 1.84，在一次性容器里跑：deploy/ci.sh test | eval [轮数] | build <标签>
+# 评测用的模型和试用环境是同一份配置（app.env），测的就是线上那个；想试别的模型：EVAL_MODEL=<模型名> deploy/ci.sh eval
 #   test   单测、接口、批改流程（假模型）      eval   真模型批改评测，任何一张不符就算不过
 #   build  打出正式镜像 homework-api:<标签>
 # 临时目录和数据库用完即删；依赖缓存在 homework-m2、homework-npm 两个卷里。
@@ -21,5 +22,5 @@ NET=; [ "$MODE" != eval ] || NET="--network homework_default" # 只有这个网�
 $S $H "docker run -d --name $N-db $NET --tmpfs /var/lib/mysql:size=1g -e MYSQL_ALLOW_EMPTY_PASSWORD=yes mysql:8.4.13 >/dev/null; for i in \$(seq 60); do docker exec $N-db mysqladmin ping -uroot -h127.0.0.1 --silent >/dev/null 2>&1 && exit 0; sleep 1; done; exit 1"
 RUN="$RUN --network container:$N-db"
 if [ "$MODE" = test ]; then $S $H "$RUN homework-ci tools/test.sh"
-else $S $H "$RUN -v /srv/data/compose/homework/secrets/homework.ai.api-key:/run/key:ro homework-ci bash -c 'export HOMEWORK_AI_BASE_URL=\${EVAL_URL:-http://192.168.1.84:18081/v1} HOMEWORK_AI_VISION_MODEL=\${EVAL_MODEL:-biz-main} HOMEWORK_AI_API_KEY=\$(cat /run/key); tools/restart.sh || exit 1; bad=0; for i in \$(seq $ARG); do python3 tools/eval.py || bad=1; done; grep -h ERROR homework-api/logs/error.log | head -5; exit \$bad'"
+else $S $H "$RUN -v /srv/data/compose/homework/secrets/homework.ai.api-key:/run/key:ro --env-file /srv/data/compose/homework/app.env ${EVAL_MODEL:+-e HOMEWORK_AI_VISION_MODEL=$EVAL_MODEL -e HOMEWORK_AI_EXPECT_MODEL=$EVAL_MODEL} homework-ci bash -c 'export HOMEWORK_AI_API_KEY=\$(cat /run/key); tools/restart.sh || exit 1; bad=0; for i in \$(seq $ARG); do python3 -u tools/eval.py || bad=1; done; grep -h ERROR homework-api/logs/error.log | head -5; mysql -N homework_dev -e \"select model,purpose,count(*),round(avg(ms)/1000,1),sum(ok=0) from hw_ai_call group by 1,2\"; exit \$bad'"
 fi

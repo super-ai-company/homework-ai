@@ -42,6 +42,7 @@ def brief(p): return [(i["verdict"], i["answer"]) for i in p["items"]]
 p = run(top=[head([it("36+47=", "83", "wrong", 100), it("52-28=", "34", "correct", 200), it("读题", "甲", "wrong", 480, "乙")])], bottom=[head([it("读题", "甲", "wrong", 484, "乙"), it("6×9=", "54", "correct", 700)])],
         explain=[ex((2, "34", "wrong", "24"), (3, "甲", "wrong", "乙"))])
 eq("算式以程序为准；重叠带不重复；确认错的才判错", brief(p), [("correct", "83"), ("wrong", "24"), ("wrong", "乙"), ("correct", "54")])
+eq("记下实际应答的模型", sql("select distinct model from hw_ai_call where ok=1"), "fake → fake-real")
 eq("错题自动进错题本", len(req("GET", f"/api/mp/mistakes?childId={kid}", token=tok)[1]["list"]), 2)
 wid = p["items"][1]["id"]
 p = run(top=[head([it("甲题", "x", "wrong", 100, "y"), it("乙题", "x", "wrong", 200, "y")])], explain=[ex((1, "x", "correct", "x"), (2, "x", "correct", "x")), ex((1, "x", "correct", "x"), (2, "x", "unsure", "x"))])
@@ -65,6 +66,7 @@ eq("输出残缺：自动重批，不留半截", (p["status"], len(p["items"])),
 p = run(top=[{"drop": True}, head([it("1+1=", "2", "correct", 100)])]); eq("连接被掐断：就地重连，不整页重来", (p["status"], p["errorCode"], log()["top"]), ("done", "", 2))
 p = run(top=[head([it("1+1=", "2", "correct", 100)])], bottom=[{"http": 500}])
 eq("半页一直失败：整页算没批成，不给半张结果", (p["status"], p["errorCode"], p["items"]), ("failed", "AI_HTTP_500", []))
+p = run(top=[{**head([it("1+1=", "2", "correct", 100)]), "model": "cheap-one"}]); eq("网关换了没评测过的模型：宁可不批", (p["status"], p["errorCode"], p["items"]), ("failed", "AI_WRONG_MODEL", []))
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = int(sql(f"select homework_id from hw_page where id={p['id']}")); req("POST", f"/api/mp/pages/{p['id']}/retry", {}, tok)
 eq("点再批一次能好", wait(hid)["status"], "done")
 eq("照片糊", run(top=[head(photo="blurry")], bottom=[head(photo="blurry")])["errorCode"], "BLURRY")

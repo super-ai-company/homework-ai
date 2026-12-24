@@ -17,6 +17,8 @@ public class AppProps {
     @Value("${homework.ai.base-url:}") public String aiBaseUrl;
     @Value("${homework.ai.api-key:}") public String aiApiKey;
     @Value("${homework.ai.vision-model:}") public String visionModel;
+    /** 实际应答的模型名里必须含有这段；不含就当失败。留空不查。 */
+    @Value("${homework.ai.expect-model:}") public String expectModel;
     @Value("${homework.ai.text-model:}") public String textModel;
     @Value("${homework.ai.max-concurrent:6}") public int aiMaxConcurrent;
     @Value("${homework.ai.provider-name:}") public String providerName;

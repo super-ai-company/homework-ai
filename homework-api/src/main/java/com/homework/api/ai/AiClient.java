@@ -73,7 +73,7 @@ public class AiClient {
     private JsonNode doJson(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
         if (!props.aiConfigured()) throw new AiException("not_configured");
         if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
-        String model = image != null ? props.visionModel : props.textModel();
+        String asked = image != null ? props.visionModel : props.textModel(), model = asked;
         long t0 = System.currentTimeMillis();
         String err = "unknown";
         int in = 0, out = 0;
@@ -82,11 +82,12 @@ public class AiClient {
                 // 两次加起来也不超过总时限：家长在等的请求，网关 95 秒就断
                 int left = timeoutSeconds - (int) ((System.currentTimeMillis() - t0) / 1000);
                 if (attempt > 0 && left < 8) break;
-                HttpRequest req = build(model, prompt, image, left, maxTokens, false);
+                HttpRequest req = build(asked, prompt, image, left, maxTokens, false);
                 HttpResponse<String> res = send(req, HttpResponse.BodyHandlers.ofString());
                 int code = res.statusCode();
                 if (code / 100 == 2) {
                     JsonNode root = mapper.readTree(res.body());
+                    model = actual(model, root);
                     in += root.path("usage").path("prompt_tokens").asInt(0);
                     out += root.path("usage").path("completion_tokens").asInt(0);
                     JsonNode parsed = parse(root.path("choices").path(0).path("message").path("content").asText(""));
@@ -102,6 +103,8 @@ public class AiClient {
                 if (code != 429 && code / 100 != 5) break;
                 if (attempt == 0) Thread.sleep(code == 429 ? 3000 : 1200);
             }
+        } catch (AiException e) {
+            err = e.type;
         } catch (HttpTimeoutException e) {
             err = e instanceof java.net.http.HttpConnectTimeoutException ? "connect" : "timeout"; // 连不上和答得慢分开记
         } catch (InterruptedException e) {
@@ -131,13 +134,13 @@ public class AiClient {
     private void doStream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
         if (!props.aiConfigured()) throw new AiException("not_configured");
         if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
-        String model = props.visionModel;
+        String asked = props.visionModel, model = asked;
         long t0 = System.currentTimeMillis();
         String err = "unknown";
         int in = 0, out = 0;
         var timedOut = new java.util.concurrent.atomic.AtomicBoolean();
         try {
-            HttpRequest req = build(model, prompt, image, timeoutSeconds, maxTokens, true);
+            HttpRequest req = build(asked, prompt, image, timeoutSeconds, maxTokens, true);
             for (int attempt = 0; attempt < 2; attempt++) {
                 var res = send(req, HttpResponse.BodyHandlers.ofInputStream());
                 int code = res.statusCode();
@@ -160,6 +163,7 @@ public class AiClient {
                         if (d.isEmpty()) continue;
                         if (d.equals("[DONE]")) break;
                         JsonNode n = mapper.readTree(d);
+                        model = actual(model, n);
                         in = n.path("usage").path("prompt_tokens").asInt(in);
                         out = n.path("usage").path("completion_tokens").asInt(out);
                         JsonNode c = n.path("choices").path(0);
@@ -182,6 +186,8 @@ public class AiClient {
                 record(purpose, model, version, pageId, true, "", t0, in, out);
                 return;
             }
+        } catch (AiException e) {
+            err = e.type;
         } catch (HttpTimeoutException e) {
             err = e instanceof java.net.http.HttpConnectTimeoutException ? "connect" : "timeout"; // 连不上和答得慢分开记
         } catch (InterruptedException e) {
@@ -216,6 +222,18 @@ public class AiClient {
             Thread.sleep(400);
             return http.send(req, h);
         }
+    }
+
+    /** 网关可能悄悄换模型：把实际应答的模型也记下来，准确率变了才查得到原因。 */
+    private String actual(String asked, JsonNode res) {
+        String real = res.path("model").asText(""), want = props.expectModel;
+        if (!real.isEmpty() && want != null && !want.isBlank() && !real.contains(want.trim())) {
+            ailog.error("应答的不是评测过的模型 asked={} real={} want={}", asked, real, want);
+            throw new AiException("wrong_model");
+        }
+        if (real.isEmpty() || asked.contains(" → ") || real.equals(asked)) return asked;
+        String s = asked + " → " + real;
+        return s.length() > 80 ? s.substring(0, 80) : s;
     }
 
     private void fail(String err) {
