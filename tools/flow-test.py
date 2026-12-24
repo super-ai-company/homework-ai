@@ -62,6 +62,7 @@ plan(explain=[ex((1, "x", "wrong", "y"))]); time.sleep(1); r = req("POST", f"/ap
 eq("点开时补讲解，核实后才判错并收进错题本", (r["verdict"], r["cause"], r["mistakeId"] is not None), ("wrong", "因为wrong", True))
 p = run(top=[{"raw": '{"photo":"ok","items":[{"stem":"1+1=","stu'}, head([it("1+1=", "2", "correct", 100)])])
 eq("输出残缺：自动重批，不留半截", (p["status"], len(p["items"])), ("done", 1))
+p = run(top=[{"drop": True}, head([it("1+1=", "2", "correct", 100)])]); eq("连接被掐断：就地重连，不整页重来", (p["status"], p["errorCode"], log()["top"]), ("done", "", 2))
 p = run(top=[head([it("1+1=", "2", "correct", 100)])], bottom=[{"http": 500}])
 eq("半页一直失败：整页算没批成，不给半张结果", (p["status"], p["errorCode"], p["items"]), ("failed", "AI_HTTP_500", []))
 plan(top=[head([it("1+1=", "2", "correct", 100)])]); hid = int(sql(f"select homework_id from hw_page where id={p['id']}")); req("POST", f"/api/mp/pages/{p['id']}/retry", {}, tok)

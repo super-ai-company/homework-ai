@@ -26,6 +26,8 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 作业照片。入库前统一重新编码：转正、缩到长边 2200、去掉拍摄地点等附加信息。
@@ -53,7 +55,26 @@ public class Images {
         } else secret = s.getBytes(StandardCharsets.UTF_8);
     }
 
-    public Saved save(byte[] raw) {
+    /** 解码大图很吃内存：同时最多两件，其余排队，免得几张大图一起来把服务撑爆。 */
+    private final Semaphore heavy = new Semaphore(2, true);
+
+    <T> T heavy(java.util.function.Supplier<T> job) {
+        try {
+            if (!heavy.tryAcquire(40, TimeUnit.SECONDS)) throw new ApiException(503, "BUSY", "现在人有点多，请稍后再试");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(503, "BUSY", "现在人有点多，请稍后再试");
+        }
+        try {
+            return job.get();
+        } finally {
+            heavy.release();
+        }
+    }
+
+    public Saved save(byte[] raw) { return heavy(() -> decode(raw)); }
+
+    private Saved decode(byte[] raw) {
         try {
             BufferedImage img = Thumbnails.of(new ByteArrayInputStream(raw)).scale(checkSize(raw))
                     .imageType(BufferedImage.TYPE_INT_RGB).asBufferedImage();

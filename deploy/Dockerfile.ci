@@ -1,0 +1,6 @@
+# 测试和构建用的一次性环境，在 1.84 上跑，不占开发电脑
+FROM maven:3.9-eclipse-temurin-17
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends mysql-client python3 procps netcat-openbsd curl ca-certificates fonts-lxgw-wenkai xz-utils >/dev/null && rm -rf /var/lib/apt/lists/* \
+ && curl -fsSL https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-x64.tar.xz | tar -xJ -C /usr/local --strip-components=1 \
+ && printf '[client]\nprotocol=tcp\nhost=127.0.0.1\nuser=root\n' > /root/.my.cnf
+WORKDIR /w

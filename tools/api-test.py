@@ -94,6 +94,8 @@ def main():
     for i in (1, 2, 3, 4): up(a, h2, i)
     eq("超额提交被拦", req("POST", f"/api/mp/homeworks/{h2}/submit", {}, a), (429, "QUOTA"))
     eq("被拦时不进批改队列", sql(f"select count(*) from hw_page where homework_id={h2} and status<>'uploaded'"), "0")
+    codes = [up(a, req("POST", "/api/mp/homeworks", {"childId": kid}, a)[1]["id"], 1) for _ in range(3)]
+    eq("只传不交也有上限", (codes[0][0], codes[1]), (200, (429, "QUOTA")))
     root = Path(__file__).parent.parent / "homework-api/data/images"
     keys = sql(f"select image_key from hw_page where user_id={uid}").split()
     eq("注销前照片在", all((root / k).exists() for k in keys), True)

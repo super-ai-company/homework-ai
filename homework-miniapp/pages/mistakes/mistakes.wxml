@@ -14,9 +14,11 @@
   <view class="row filter" wx:if="{{child}}">
     <view class="seg {{!mastered ? 'seg-on' : ''}}" data-m="{{0}}" bindtap="tab" aria-role="button">没弄懂</view>
     <view class="seg {{mastered ? 'seg-on' : ''}}" data-m="{{1}}" bindtap="tab" aria-role="button">已划掉</view>
-    <view class="grow"></view>
-    <view wx:if="{{subjects.length > 1 || subject}}" class="row subj" bindtap="pickSubject" aria-role="button">{{subject || '全部学科'}}<view class="chev down"></view></view>
   </view>
+  <scroll-view wx:if="{{(subjects.length > 1 || subject) && !mastered}}" scroll-x class="subs"><view class="subs-in">
+    <view class="chip {{subject ? '' : 'chip-on'}}" data-s="" bindtap="pickSubject" aria-role="button">全部</view>
+    <view wx:for="{{subjects}}" wx:key="subject" class="chip {{subject === item.subject ? 'chip-on' : ''}}" data-s="{{item.subject}}" bindtap="pickSubject" aria-role="button">{{item.subject}} <text class="chip-n">{{item.n}}</text></view>
+  </view></scroll-view>
 
   <view wx:if="{{loading && !list.length}}"><view class="skeleton" style="height: 280rpx; margin-bottom: 20rpx"></view><view class="skeleton" style="height: 280rpx"></view></view>
   <view wx:for="{{list}}" wx:key="id" class="card sheet" data-id="{{item.itemId}}" bindtap="openItem" hover-class="press">

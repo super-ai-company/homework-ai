@@ -34,7 +34,10 @@ public class Exports {
         this.mapper = mapper;
     }
 
-    public byte[] marked(long pageId) {
+    public byte[] marked(long pageId) { return images.heavy(() -> drawMarked(pageId)); }
+    public byte[] sheet(long childId, String subject) { return images.heavy(() -> drawSheet(childId, subject)); }
+
+    private byte[] drawMarked(long pageId) {
         var p = db.must("作业页", "SELECT image_key,status FROM hw_page WHERE id=?", pageId);
         if (!"done".equals(p.get("status"))) throw ApiException.bad("NOT_READY", "还没批完，请稍等");
         var items = db.list("SELECT verdict,x0,y0,x1,y1 FROM hw_item WHERE page_id=? ORDER BY seq", pageId);
@@ -73,7 +76,7 @@ public class Exports {
 
     // ------------------------------------------------------------ 错题重练卷
 
-    public byte[] sheet(long childId, String subject) {
+    private byte[] drawSheet(long childId, String subject) {
         var kid = db.must("孩子", "SELECT name FROM hw_child WHERE id=?", childId);
         var rows = db.list("SELECT k.subject,i.stem,i.student,i.answer,i.steps,i.knowledge,i.x0,i.y0,i.x1,i.y1,p.image_key FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id "
                 + "WHERE k.child_id=? AND k.mastered=0 AND i.kind='' AND (?='' OR k.subject=?) ORDER BY k.subject,k.id DESC LIMIT " + MAX_MISTAKES, childId, subject, subject);
@@ -126,23 +129,23 @@ public class Exports {
 
     /** 一张张 A4 往下写，写满换页。 */
     private final class Paper {
-        final List<BufferedImage> pages = new ArrayList<>();
+        final List<byte[]> pages = new ArrayList<>(); // 写满一页就压成 JPEG，不把整叠位图留在内存里
+        private BufferedImage now;
         Graphics2D g;
         int y;
 
         Paper(String title, String sub) { next(title, sub); }
 
         void next(String title, String sub) {
-            BufferedImage im = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
-            if (g != null) g.dispose();
-            g = Pen.smooth(im.createGraphics());
+            if (g != null) finish();
+            now = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
+            g = Pen.smooth(now.createGraphics());
             g.setColor(Color.WHITE);
             g.fillRect(0, 0, W, H);
-            pages.add(im);
             g.setColor(Pen.INK2);
             g.setFont(pen.font(22));
             g.drawString("红勾勾　题目和答案由 AI 整理，请家长核对", M, H - 50);
-            g.drawString(String.valueOf(pages.size()), W - M - 20, H - 50);
+            g.drawString(String.valueOf(pages.size() + 1), W - M - 20, H - 50);
             y = M;
             if (title == null) return;
             g.setColor(Pen.INK);
@@ -191,11 +194,20 @@ public class Exports {
             return out;
         }
 
-        List<BufferedImage> done() { g.dispose(); return pages; }
+        private void finish() {
+            g.dispose();
+            try {
+                pages.add(Images.jpeg(now, .9));
+            } catch (IOException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+
+        List<byte[]> done() { finish(); return pages; }
     }
 
     /** 每页一张 JPEG 拼成 PDF，不引第三方库。 */
-    static byte[] pdf(List<BufferedImage> pages) {
+    static byte[] pdf(List<byte[]> pages) {
         try {
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             List<Integer> at = new ArrayList<>();
@@ -207,7 +219,7 @@ public class Exports {
             for (int i = 0; i < pages.size(); i++) {
                 int k = 3 + i * 3;
                 obj(o, at, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I " + (k + 1) + " 0 R>>>>/Contents " + (k + 2) + " 0 R>>", null);
-                byte[] jpg = Images.jpeg(pages.get(i), .9);
+                byte[] jpg = pages.get(i);
                 obj(o, at, "<</Type/XObject/Subtype/Image/Width " + W + "/Height " + H + "/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length " + jpg.length + ">>", jpg);
                 byte[] draw = "q 595 0 0 842 0 0 cm /I Do Q".getBytes(StandardCharsets.US_ASCII);
                 obj(o, at, "<</Length " + draw.length + ">>", draw);

@@ -1,6 +1,6 @@
 #!/bin/bash
-# 发版到 1.84 试用环境：deploy/release.sh；退回上一版：deploy/release.sh --back
-# 顺序：核对标准 → 全部自动测试 → 构建 → 备份库 → 换版本 → 健康检查，不健康自动退回。
+# 发版到 1.84 试用环境：deploy/release.sh [--no-eval]；退回上一版：deploy/release.sh --back
+# 顺序：核对标准 → 自动测试 → 真模型评测 → 构建（都在 1.84 的一次性容器里）→ 备份库 → 换版本 → 健康检查，不健康自动退回。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 H=shift@192.168.1.84; D=/srv/data/compose/homework; S="ssh -i $HOME/.ssh/id_ed25519_newhost -o BatchMode=yes -o ConnectTimeout=8"
@@ -8,14 +8,13 @@ start() { $S $H "cd $D && echo TAG=$1 > .env && docker compose up -d 2>&1 | tail
 OLD=$($S $H "sed -n s/^TAG=//p $D/.env 2>/dev/null" || true)
 if [ "${1:-}" = --back ]; then PREV=$($S $H "cat $D/previous"); start "$PREV"; $S $H "echo $OLD > $D/previous"; echo "已退回 $PREV"; exit; fi
 [ -z "$(git status --porcelain)" ] || { echo "先提交代码"; exit 1; }
-TAG=$(git rev-parse --short=10 HEAD); T=$(mktemp -d); trap 'rm -rf -- "${T:?}"' EXIT
-MVN=$(command -v mvn || ls -d ~/.m2/wrapper/dists/apache-maven-*/*/apache-maven-*/bin/mvn | head -1)
+TAG=$(git rev-parse --short=10 HEAD); L=/Volumes/M2USB/_scratch/homework-ai/release-$(date +%m%d); mkdir -p "$L"
 ~/LocalEnv/bin/xm-standard check .
-~/LocalEnv/bin/heavy-run tools/test.sh > /tmp/hw-test.log 2>&1 || { tail -20 /tmp/hw-test.log; exit 1; }; echo "自动测试通过"
-(cd homework-api && "$MVN" -q clean package)
-(cd homework-admin && npm ci --no-audit --no-fund >/dev/null 2>&1 && npm run build >/dev/null)
-mkdir -p "$T/static"; cp homework-api/target/app.jar deploy/Dockerfile.api "$T/"; cp -R homework-admin/dist "$T/static/admin"; node tools/preview/build-try.mjs "$T/static/try"
-COPYFILE_DISABLE=1 tar --no-xattrs -czf - -C "$T" . | $S $H "docker build -q -f Dockerfile.api -t homework-api:$TAG - >/dev/null"
+deploy/ci.sh test > $L/ci-test.log 2>&1 || { grep -vE 'INFO|WARN' $L/ci-test.log | tail -20; echo "自动测试没过，不发"; exit 1; }; echo "自动测试通过"
+if [ "${1:-}" != --no-eval ]; then # 只改了文案、后台之类不影响批改的，可以加 --no-eval
+  deploy/ci.sh eval > $L/ci-eval.log 2>&1 || { grep -E '==|✗|不符|HTTP' $L/ci-eval.log | tail -20; echo "批改评测没过，不发"; exit 1; }; echo "批改评测通过"
+fi
+deploy/ci.sh build "$TAG"; echo "镜像已构建"
 scp -q -i ~/.ssh/id_ed25519_newhost deploy/docker-compose.yml deploy/backup.sh "$H:$D/"
 [ -z "$OLD" ] || $S $H "$D/backup.sh before-$TAG"
 if start "$TAG"; then

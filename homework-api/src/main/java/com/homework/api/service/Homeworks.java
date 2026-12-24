@@ -91,6 +91,8 @@ public class Homeworks {
         var h = homework(uid, hid);
         if (Db.b(h.get("submitted"))) throw ApiException.bad("SUBMITTED", "这次作业已经提交了");
         if (pageNo < 1 || pageNo > MAX_PAGES) throw ApiException.bad("PAGE_INVALID", "一次最多 " + MAX_PAGES + " 页");
+        // 没提交的草稿也占地方：一天最多传额度的两倍
+        if (db.count("SELECT COUNT(*) FROM hw_page WHERE user_id=? AND created_at>=CURDATE()", uid) >= props.dailyPages * 2L) throw quota();
         var s = images.save(raw);
         var old = db.one("SELECT image_key FROM hw_page WHERE homework_id=? AND page_no=?", hid, pageNo);
         try { // 断网重传同一页时覆盖

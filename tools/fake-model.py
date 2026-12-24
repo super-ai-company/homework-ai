@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """假模型：按剧本回答，用来测批改流程，不花钱、结果固定。python3 tools/fake-model.py（端口 19133）
 POST /plan 设剧本：{"top": 步骤列表, "bottom": …, "explain": …, "essay": …, "practice": …}，每次请求取下一步，最后一步一直用。
-一步 = {"json": 对象} | {"raw": "残缺文本"} | {"http": 500}，可加 "delay": 秒。GET /log 看各类请求次数。
+一步 = {"json": 对象} | {"raw": "残缺文本"} | {"http": 500}，可加 "delay": 秒、"drop": true（不回应直接断开）。GET /log 看各类请求次数。
 """
 import http.server, json, threading, time
 
@@ -31,6 +31,7 @@ class H(http.server.BaseHTTPRequestHandler):
             steps = PLAN.get(k) or [{"json": {"photo": "ok", "subject": "数学", "title": "卷", "items": []}}]
             step = steps[min(n, len(steps)) - 1]
         time.sleep(step.get("delay", 0))
+        if step.get("drop"): return self.connection.close()  # 模拟连接被掐断
         if "http" in step: return self.send(step["http"], b'{"error":{"message":"fake"}}')
         out = step["raw"] if "raw" in step else json.dumps(step["json"], ensure_ascii=False)
         if not b.get("stream"):
@@ -41,4 +42,7 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
-http.server.ThreadingHTTPServer(("127.0.0.1", 19133), H).serve_forever()
+class S(http.server.ThreadingHTTPServer): request_queue_size = 64
+
+
+S(("127.0.0.1", 19133), H).serve_forever()

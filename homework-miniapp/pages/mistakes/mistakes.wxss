@@ -8,8 +8,9 @@
 .filter { margin: 24rpx 0 20rpx; }
 .seg { font-size: 32rpx; color: var(--ink-2); padding: 12rpx 0; margin-right: 40rpx; border-bottom: 6rpx solid transparent; }
 .seg-on { color: var(--ink); font-weight: 600; border-color: var(--red); }
-.subj { font-size: 28rpx; color: var(--ink-2); padding: 16rpx 0; }
-.down { transform: rotate(90deg); }
+.subs { white-space: nowrap; margin-bottom: 8rpx; }
+.subs-in { display: flex; }
+.subs .chip { flex: none; }
 .card { margin-bottom: 20rpx; overflow: hidden; }
 .cut { position: relative; width: 686rpx; background: var(--ghost); }
 .cut-img { width: 100%; height: 100%; display: block; }

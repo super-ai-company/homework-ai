@@ -21,7 +21,7 @@ Page({
   big() { wx.previewImage({ urls: [this.data.it.strip] }); },
   step() { this.setData({ opened: this.data.opened + 1 }); },
   allSteps() { this.setData({ opened: this.data.it.steps.length }); },
-  answer(e) { this.setData({ ['shown.' + e.currentTarget.dataset.id]: true }); },
+  answer(e) { this.setData({ shown: Object.assign({}, this.data.shown, { [e.currentTarget.dataset.id]: true }) }); },
 
   fix(e) { this.change(e.currentTarget.dataset.v); },
   wrongCall() {

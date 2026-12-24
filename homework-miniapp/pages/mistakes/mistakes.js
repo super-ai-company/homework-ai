@@ -25,12 +25,9 @@ Page({
     this.fetch(list[list.length - 1].id).then((r) => this.setData({ list: list.concat(r.list.map(view)), more: r.list.length === 20 })).catch(F.toast);
   },
   filter(patch) { this.setData(Object.assign({ list: [], loading: true }, patch)); this.load(); },
-  tab(e) { this.filter({ mastered: !!e.currentTarget.dataset.m, knowledge: '' }); },
+  tab(e) { this.filter({ mastered: !!e.currentTarget.dataset.m, subject: '', knowledge: '' }); },
   pickWeak(e) { const k = e.currentTarget.dataset.k; this.filter({ knowledge: this.data.knowledge === k ? '' : k }); },
-  pickSubject() {
-    const names = ['全部学科'].concat(this.data.subjects.map((s) => s.subject));
-    wx.showActionSheet({ itemList: names, success: (r) => this.filter({ subject: r.tapIndex ? names[r.tapIndex] : '', knowledge: '' }) });
-  },
+  pickSubject(e) { this.filter({ subject: e.currentTarget.dataset.s, knowledge: '' }); },
   openItem(e) { wx.navigateTo({ url: '/pages/item/item?id=' + e.currentTarget.dataset.id }); },
   master(e) {
     const id = e.currentTarget.dataset.id, next = !this.data.mastered;

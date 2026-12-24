@@ -204,6 +204,16 @@ files.filter((f) => f.endsWith('.wxml')).forEach((f) => {
 });
 
 
+/* 8b. 微信接口限制：浏览器里测不出来，真机才报错 */
+files.filter((f) => f.endsWith('.js')).forEach((f) => {
+  const src = fs.readFileSync(f, 'utf8');
+  (src.match(/itemList:\s*\[[^\]]*\]/g) || []).forEach((m) => { if (m.split(',').length > 6) err('操作菜单最多 6 项：' + rel(f)); });
+  let m;
+  const re = /confirm\(([^\n]*?)'([^']+)'\)\.then/g;
+  while ((m = re.exec(src))) if (m[2].length > 4) err('弹窗按钮最多 4 个字「' + m[2] + '」：' + rel(f));
+  if (/setData\(\{\s*\['[\w.]*\.'\s*\+/.test(src)) err('setData 路径里拼了变量键，数字开头会出错：' + rel(f));
+});
+
 /* 9. 上线/隐私/适老 lint */
 files.filter((f) => f.endsWith('.js')).forEach((f) => {
   const src = fs.readFileSync(f, 'utf8');

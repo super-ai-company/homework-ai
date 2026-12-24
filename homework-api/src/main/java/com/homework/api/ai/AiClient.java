@@ -83,7 +83,7 @@ public class AiClient {
                 int left = timeoutSeconds - (int) ((System.currentTimeMillis() - t0) / 1000);
                 if (attempt > 0 && left < 8) break;
                 HttpRequest req = build(model, prompt, image, left, maxTokens, false);
-                HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+                HttpResponse<String> res = send(req, HttpResponse.BodyHandlers.ofString());
                 int code = res.statusCode();
                 if (code / 100 == 2) {
                     JsonNode root = mapper.readTree(res.body());
@@ -139,7 +139,7 @@ public class AiClient {
         try {
             HttpRequest req = build(model, prompt, image, timeoutSeconds, maxTokens, true);
             for (int attempt = 0; attempt < 2; attempt++) {
-                var res = http.send(req, HttpResponse.BodyHandlers.ofInputStream());
+                var res = send(req, HttpResponse.BodyHandlers.ofInputStream());
                 int code = res.statusCode();
                 if (code / 100 != 2) {
                     res.body().close();
@@ -204,6 +204,18 @@ public class AiClient {
         t.setDaemon(true);
         return t;
     });
+
+    /** 复用的连接可能刚被对方关掉：还没收到任何响应就断开的，换条连接再发一次。超时不重发。 */
+    private <T> HttpResponse<T> send(HttpRequest req, HttpResponse.BodyHandler<T> h) throws java.io.IOException, InterruptedException {
+        try {
+            return http.send(req, h);
+        } catch (HttpTimeoutException e) {
+            throw e;
+        } catch (java.io.IOException e) {
+            Thread.sleep(400);
+            return http.send(req, h);
+        }
+    }
 
     private void fail(String err) {
         if (failures.incrementAndGet() < BREAKER_THRESHOLD) return;
