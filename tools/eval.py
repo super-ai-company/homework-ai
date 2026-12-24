@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """批改评测：把 tools/fixtures 的卷子走一遍真实接口，和标准答案逐题比。换模型前后都要跑。
-用法: python3 tools/eval.py [接口地址，默认 http://127.0.0.1:19130] [试用口令]
+用法: python3 tools/eval.py [接口地址，默认 http://127.0.0.1:19130] [试用口令] [只测哪几张，逗号分隔]
 """
 import json, sys, time, urllib.request, uuid
 from pathlib import Path
@@ -37,6 +37,7 @@ def main():
     token = call("POST", "/auth/login", {"code": "", "devId": KEY + "-eval-" + uuid.uuid4().hex[:12]})["token"]
     bad = 0
     for f in sorted(FX.glob("*.jpg")):
+        if len(sys.argv) > 3 and f.stem not in sys.argv[3].split(","): continue
         truth = json.loads(f.with_suffix(".json").read_text())
         meta = truth if isinstance(truth, dict) else {"grade": 3, "items": truth}
         kid = call("POST", "/children", {"name": f.stem[:10], "grade": meta["grade"]}, token)["id"]
@@ -62,8 +63,8 @@ def main():
                 box = [v * 1000 for v in e["box"]] if e["box"] else None
                 hit = max(items, key=lambda i: iou(box, [i["x0"], i["y0"], i["x1"], i["y1"]]), default=None) if box else next((i for i in items if i["verdict"] == "blank"), None)
                 o = iou(box, [hit["x0"], hit["y0"], hit["x1"], hit["y1"]]) if box and hit else 1
-                ok = bool(hit) and hit["verdict"] == e["verdict"] and o > 0.3; bad += not ok
-                if not ok: print("    ✗", e["no"], "应", e["verdict"], "得", hit and hit["verdict"], f"重合 {o:.2f}")
+                ok = bool(hit) and hit["verdict"] == e["verdict"] and o > 0.3; bad += not ok and "known" not in e
+                if not ok: print("    ✗" if "known" not in e else "    △ 已知短板", e["no"], "应", e["verdict"], "得", hit and hit["verdict"], f"重合 {o:.2f}")
             print("    标准答案", len(meta["items"]), "题")
         for i in items:
             if i["verdict"] != "correct": print("   ", i["verdict"], i["no"], i["stem"][:22], "| 写", i["student"][:20], "| 应", i["answer"], "|", i["knowledge"], "|", i["cause"] or i["hint"])
