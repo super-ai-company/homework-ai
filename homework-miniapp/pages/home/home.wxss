@@ -1,0 +1,19 @@
+.top { padding-left: 32rpx; background: #E6F0EA; }
+.who { display: inline-flex; align-items: center; }
+.who-name { font-size: 36rpx; font-weight: 600; }
+.who-grade { font-size: 28rpx; color: var(--ink-2); margin-left: 12rpx; }
+.down { transform: rotate(90deg); margin-left: 4rpx; }
+.hero { padding: 28rpx 40rpx 12rpx; background: linear-gradient(#E6F0EA 230rpx, var(--paper) 230rpx); }
+.paper { position: relative; width: 670rpx; height: 330rpx; background: #fff; transform: rotate(-1.4deg); box-shadow: 0 18rpx 40rpx rgba(30, 60, 45, .13); }
+.paper-img { width: 670rpx; height: 330rpx; display: block; }
+.note { position: absolute; right: 0; top: 22rpx; width: 158rpx; animation: note .5s ease-out both; }
+@keyframes note { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.title { font-size: 44rpx; font-weight: 600; line-height: 1.35; margin: 48rpx 0 32rpx; }
+.shutter { min-height: 116rpx; border-radius: 58rpx; font-size: 38rpx; box-shadow: 0 14rpx 30rpx rgba(217, 40, 30, .26); }
+.recent { padding-top: 16rpx; padding-bottom: 0; }
+.head { margin-bottom: 20rpx; }
+.hw { padding: 20rpx 28rpx 20rpx 20rpx; margin-bottom: 16rpx; }
+.thumb { width: 96rpx; height: 120rpx; border-radius: 6rpx; margin-right: 24rpx; background: #E6EDE9; flex: none; }
+.hw-t { font-size: 32rpx; font-weight: 500; }
+.score { display: flex; align-items: flex-end; flex: none; padding-left: 16rpx; }
+.score .sub { margin-left: 8rpx; line-height: 1.3; }

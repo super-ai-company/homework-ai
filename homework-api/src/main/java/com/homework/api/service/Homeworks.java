@@ -124,7 +124,8 @@ public class Homeworks {
     private ApiException quota() { return new ApiException(429, "QUOTA", "今天已经批改 " + props.dailyPages + " 页，明天再来吧"); }
 
     public List<Map<String, Object>> list(long uid, long childId, long before) {
-        var rows = db.list("SELECT h.id,h.subject,h.title,h.created_at,"
+        var rows = db.list("SELECT h.id,h.title,h.created_at,"
+                + "GROUP_CONCAT(DISTINCT NULLIF(NULLIF(p.subject,'其他'),'') ORDER BY p.page_no SEPARATOR '、') subject,"
                 + "COUNT(DISTINCT p.id) pages,"
                 + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.status='failed') failed, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
                 + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT 20",
@@ -145,7 +146,7 @@ public class Homeworks {
     public Map<String, Object> get(long uid, long hid) {
         var h = homework(uid, hid);
         Map<String, Object> m = new LinkedHashMap<>();
-        for (String k : List.of("id", "childId", "grade", "subject", "title", "createdAt")) m.put(k, h.get(k));
+        for (String k : List.of("id", "childId", "grade", "title", "createdAt")) m.put(k, h.get(k));
         m.put("counts", counts(hid));
         var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
         var items = db.list("SELECT id,page_id,seq,no,stem,student,answer,verdict,x0,y0,x1,y1,note,cause,hint,knowledge,user_fixed FROM hw_item WHERE homework_id=? ORDER BY page_id,seq", hid);
@@ -184,18 +185,14 @@ public class Homeworks {
     // ------------------------------------------------------------ 单题
 
     private Map<String, Object> itemRow(long uid, long id) {
-        return db.must("题目", "SELECT i.*,h.child_id,h.grade,h.subject,p.image_key,p.explained page_explained,p.status page_status FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id "
+        return db.must("题目", "SELECT i.*,h.child_id,h.grade,p.subject,p.image_key,p.width,p.height,p.explained page_explained,p.status page_status FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id "
                 + "JOIN hw_page p ON p.id=i.page_id WHERE i.id=? AND i.user_id=?", id, uid);
     }
 
     public Map<String, Object> item(long uid, long id) {
         var r = itemRow(uid, id);
-        int y0 = Db.i(r.get("y0")), y1 = Db.i(r.get("y1"));
-        String key = Db.s(r.remove("imageKey"));
         r.put("steps", steps(r.get("steps")));
-        r.put("strip", images.stripUrl(key, y0, y1));
-        int top = Images.stripTop(y0), span = Images.stripBottom(y1) - top;
-        r.put("stripBox", List.of(r.get("x0"), (y0 - top) * 1000 / span, r.get("x1"), (y1 - top) * 1000 / span)); // 作答位置在截图里的千分比
+        images.putStrip(r);
         r.put("explaining", "explaining".equals(r.remove("pageStatus")));
         r.remove("pageExplained");
         r.remove("userId");
@@ -300,9 +297,9 @@ public class Homeworks {
         String where = "";
         if (subject != null && !subject.isBlank()) { where += " AND k.subject=?"; a.add(subject); }
         if (knowledge != null && !knowledge.isBlank()) { where += " AND k.knowledge=?"; a.add(knowledge); }
-        var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key "
+        var rows = db.list("SELECT k.id,k.item_id,k.subject,k.knowledge,k.mastered,k.created_at,i.stem,i.student,i.answer,i.error_type,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height "
                 + "FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id WHERE k.user_id=? AND k.child_id=? AND k.mastered=? AND k.id<?" + where + " ORDER BY k.id DESC LIMIT 20", a.toArray());
-        for (var r : rows) r.put("strip", images.stripUrl(Db.s(r.remove("imageKey")), Db.i(r.get("y0")), Db.i(r.get("y1"))));
+        rows.forEach(images::putStrip);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("list", rows);
         m.put("subjects", db.list("SELECT subject,COUNT(*) n FROM hw_mistake WHERE child_id=? AND mastered=0 GROUP BY subject ORDER BY n DESC", childId));

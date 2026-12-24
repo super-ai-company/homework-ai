@@ -1,0 +1,1 @@
+<view class="wrap"><block wx:for="{{doc}}" wx:key="h"><view class="h2 h">{{item.h}}</view><view wx:for="{{item.p}}" wx:for-item="t" wx:key="*this" class="p">{{t}}</view></block></view>

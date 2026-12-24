@@ -94,11 +94,12 @@ public class MpController {
         images.verify("p/" + key, e, s);
         return jpeg(images.read(key));
     }
-    @GetMapping("/files/s/{y0}-{y1}/{day}/{name}")
-    ResponseEntity<byte[]> strip(@PathVariable int y0, @PathVariable int y1, @PathVariable String day, @PathVariable String name, @RequestParam long e, @RequestParam String s) {
+    @GetMapping("/files/s/{area:\\d+-\\d+-\\d+-\\d+}/{day}/{name}")
+    ResponseEntity<byte[]> strip(@PathVariable String area, @PathVariable String day, @PathVariable String name, @RequestParam long e, @RequestParam String s) {
         String key = day + "/" + name;
-        images.verify("s/" + y0 + "-" + y1 + "/" + key, e, s);
-        return jpeg(images.strip(key, y0, y1));
+        images.verify("s/" + area + "/" + key, e, s);
+        String[] a = area.split("-");
+        return jpeg(images.strip(key, new Images.Strip(Integer.parseInt(a[0]), Integer.parseInt(a[1]), Integer.parseInt(a[2]), Integer.parseInt(a[3]))));
     }
     private static ResponseEntity<byte[]> jpeg(byte[] b) {
         return ResponseEntity.ok().contentType(MediaType.IMAGE_JPEG).cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate()).body(b);

@@ -1,0 +1,7 @@
+<view class="layer">
+  <view wx:for="{{list}}" wx:key="id" class="m {{active === item.id ? 'on' : ''}}" style="{{item.style}}" data-id="{{item.id}}" bindtap="tap" aria-role="button" aria-label="{{item.label}}">
+    <view wx:if="{{item.kind === 'wrong'}}" class="glow {{item.fresh ? 'write' : ''}}" style="animation-delay: {{item.delay}}ms"></view>
+    <view class="stroke {{item.kind}}{{item.alt}} {{item.fresh ? 'write' : ''}}" style="animation-delay: {{item.delay}}ms"></view>
+    <view wx:if="{{item.kind === 'unsure'}}" class="q">?</view>
+  </view>
+</view>

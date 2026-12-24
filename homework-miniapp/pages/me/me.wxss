@@ -1,0 +1,7 @@
+.h { margin: 28rpx 0 16rpx; }
+.li { display: flex; align-items: center; min-height: 108rpx; padding: 20rpx 24rpx 20rpx 28rpx; font-size: 32rpx; }
+.li + .li { border-top: 2rpx solid var(--line); }
+.name { font-weight: 600; }
+.grade { font-weight: 400; font-size: 28rpx; color: var(--ink-2); margin-left: 16rpx; }
+.add { color: var(--red); font-weight: 600; }
+.link { margin-top: 40rpx; }

@@ -1,0 +1,1 @@
+{ "navigationBarTitleText": "错题本", "enablePullDownRefresh": true, "usingComponents": { "marks": "/components/marks/marks", "pen-number": "/components/pen-number/pen-number" } }

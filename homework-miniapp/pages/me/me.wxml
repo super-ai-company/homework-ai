@@ -1,0 +1,18 @@
+<view class="wrap">
+  <view class="h2 h">孩子</view>
+  <view class="sheet">
+    <view wx:for="{{kids}}" wx:key="id" class="li" data-id="{{item.id}}" bindtap="edit" hover-class="press"><view class="grow"><view class="name one">{{item.name}}<text class="grade">{{item.gradeName}}</text></view><view class="sub">批过 {{item.homeworks}} 次 · 错题 {{item.mistakes}} 道</view></view><view class="chev"></view></view>
+    <view wx:if="{{ready && kids.length < 5}}" class="li" bindtap="edit" hover-class="press"><view class="grow add">添加孩子</view></view>
+    <view wx:if="{{!ready}}" class="li"><view class="sub">{{error || '正在加载'}}</view></view>
+  </view>
+  <view class="h2 h">服务</view>
+  <view class="sheet">
+    <view class="li" wx:if="{{ready}}"><view class="grow">今天的额度</view><text class="sub">已批 {{used}} 页，共 {{daily}} 页</text></view>
+    <view class="li" data-u="/pages/feedback/feedback" bindtap="go" hover-class="press"><view class="grow">意见反馈</view><view class="chev"></view></view>
+    <view class="li" data-u="/pages/legal/legal?t=ai" bindtap="go" hover-class="press"><view class="grow">AI 批改说明</view><view class="chev"></view></view>
+    <view class="li" data-u="/pages/legal/legal?t=privacy" bindtap="go" hover-class="press"><view class="grow">隐私说明</view><view class="chev"></view></view>
+    <view class="li" data-u="/pages/legal/legal?t=terms" bindtap="go" hover-class="press"><view class="grow">使用条款</view><view class="chev"></view></view>
+  </view>
+  <view class="link" bindtap="quit">注销并清空所有数据</view>
+  <view class="ai-note">红勾勾 {{version}}</view>
+</view>

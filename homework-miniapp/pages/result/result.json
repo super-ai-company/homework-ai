@@ -1,0 +1,1 @@
+{ "navigationBarTitleText": "批改结果", "usingComponents": { "marks": "/components/marks/marks", "pen-number": "/components/pen-number/pen-number" } }

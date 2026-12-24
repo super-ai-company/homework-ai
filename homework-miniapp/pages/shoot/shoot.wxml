@@ -1,0 +1,16 @@
+<view class="wrap">
+  <view class="tips"><text class="hl">拍正、拍全、光线亮</text>，字清楚就批得准</view>
+  <view class="grid">
+    <view wx:for="{{shots}}" wx:key="*this" class="cell">
+      <image class="pic" src="{{item}}" mode="aspectFill" data-i="{{index}}" bindtap="preview" />
+      <view class="no">{{index + 1}}</view>
+      <view class="del" data-i="{{index}}" catchtap="remove" aria-role="button" aria-label="删除第 {{index + 1}} 页">×</view>
+      <view class="edit" data-i="{{index}}" catchtap="edit" aria-role="button">裁剪旋转</view>
+    </view>
+    <view wx:if="{{shots.length < 6}}" class="cell add" bindtap="add" hover-class="press" aria-role="button"><view class="plus">+</view>再加一页</view>
+  </view>
+</view>
+<view class="bar">
+  <view wx:if="{{busy}}" class="progress"><view class="fill" style="width: {{percent}}%"></view></view>
+  <view class="btn {{busy || !shots.length ? 'btn-off' : ''}}" bindtap="go" hover-class="press" aria-role="button">{{busy ? '正在上传第 ' + step + ' 页' : '开始批改' + (shots.length > 1 ? ' ' + shots.length + ' 页' : '')}}</view>
+</view>

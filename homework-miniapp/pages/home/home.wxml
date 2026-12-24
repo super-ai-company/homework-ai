@@ -1,0 +1,39 @@
+<view class="top" style="padding-top: {{navTop}}px; min-height: {{navTop + navH}}px">
+  <view class="who" style="height: {{navH}}px" bindtap="pickChild" hover-class="press" aria-role="button">
+    <text wx:if="{{child}}" class="who-name">{{child.name}}</text>
+    <text wx:if="{{child}}" class="who-grade">{{child.gradeName}}</text>
+    <text wx:if="{{!child}}" class="who-name">红勾勾</text>
+    <view wx:if="{{child}}" class="chev down"></view>
+  </view>
+</view>
+
+<view class="hero">
+  <view class="paper">
+    <image class="paper-img" src="/images/demo-sheet.jpg" mode="widthFix" />
+    <marks wx:if="{{demo.length}}" items="{{demo}}" ratio="{{0.4925}}" width="{{670}}" animate="{{true}}" />
+    <image wx:if="{{note}}" class="note" src="/images/demo-note.png" mode="widthFix" />
+  </view>
+  <view class="title">写完了？拍一张，红笔帮你批</view>
+  <view class="btn shutter" bindtap="camera" hover-class="press" aria-role="button"><view class="i-cam"></view>拍作业</view>
+  <view class="link" bindtap="album" hover-class="press" aria-role="button">从相册选，一次最多 6 页</view>
+</view>
+
+<view class="wrap recent" wx:if="{{child}}">
+  <view class="row head"><text class="h2 grow">最近批改</text><text class="sub" wx:if="{{left < 10}}">今天还能批 {{left}} 页</text></view>
+  <view wx:if="{{loading && !list.length}}" class="skeleton" style="height: 160rpx"></view>
+  <view wx:for="{{list}}" wx:key="id" class="hw sheet row" data-id="{{item.id}}" bindtap="open" hover-class="press">
+    <image class="thumb" src="{{item.image}}" mode="aspectFill" lazy-load />
+    <view class="grow">
+      <view class="hw-t one">{{item.title || '作业'}}</view>
+      <view class="sub">{{item.subject}}{{item.subject ? ' · ' : ''}}{{item.when}}{{item.pages > 1 ? ' · ' + item.pages + ' 页' : ''}}{{item.bad && item.state !== 'failed' ? ' · ' + item.bad + ' 页没批成' : ''}}</view>
+    </view>
+    <text wx:if="{{item.state === 'busy'}}" class="tag tag-checking">批改中</text>
+    <text wx:elif="{{item.state === 'failed'}}" class="tag tag-unsure">没批成</text>
+    <text wx:elif="{{item.state === 'perfect'}}" class="tag tag-correct">全对</text>
+    <view wx:else class="score"><pen-number value="{{item.todo}}" size="{{56}}" /><text class="sub">处要看</text></view>
+  </view>
+  <view wx:if="{{!loading && !list.length && !error}}" class="empty sheet"><view class="h2">还没有批改过</view>找一页写完的作业，光线亮一点，拍正拍全</view>
+  <view wx:if="{{error}}" class="empty sheet" bindtap="load"><view class="h2">{{error}}</view>点这里再试一次</view>
+  <view wx:if="{{more}}" class="link" bindtap="next">看更早的</view>
+</view>
+<view class="ai-note">批改和讲解由 AI 生成，请家长留意核对</view>

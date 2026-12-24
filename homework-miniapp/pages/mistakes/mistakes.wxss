@@ -1,0 +1,18 @@
+.sum { min-height: 130rpx; }
+.sum-t { margin-left: 28rpx; }
+.weak { margin-top: 28rpx; }
+.chips { display: flex; flex-wrap: wrap; margin-top: 12rpx; }
+.chip { font-size: 28rpx; line-height: 64rpx; padding: 0 24rpx; margin: 0 16rpx 16rpx 0; background: var(--sheet); border-radius: 8rpx; box-shadow: inset 0 0 0 2rpx var(--line); }
+.chip-on { background: var(--marker); box-shadow: none; font-weight: 600; }
+.chip-n { color: var(--red); font-weight: 600; margin-left: 4rpx; }
+.filter { margin: 24rpx 0 20rpx; }
+.seg { font-size: 32rpx; color: var(--ink-2); padding: 12rpx 0; margin-right: 40rpx; border-bottom: 6rpx solid transparent; }
+.seg-on { color: var(--ink); font-weight: 600; border-color: var(--red); }
+.subj { font-size: 28rpx; color: var(--ink-2); padding: 16rpx 0; }
+.down { transform: rotate(90deg); }
+.card { margin-bottom: 20rpx; overflow: hidden; }
+.cut { position: relative; width: 686rpx; background: #E6EDE9; }
+.cut-img { width: 100%; height: 100%; display: block; }
+.info { padding: 20rpx 20rpx 20rpx 28rpx; }
+.know { font-size: 32rpx; font-weight: 500; }
+.mini { flex: none; font-size: 28rpx; font-weight: 600; line-height: 68rpx; padding: 0 32rpx; border-radius: 34rpx; box-shadow: inset 0 0 0 2rpx #C3D3CB; }

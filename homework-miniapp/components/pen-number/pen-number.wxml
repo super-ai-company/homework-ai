@@ -1,0 +1,1 @@
+<image class="n" src="{{src}}" style="height: {{size}}rpx; width: {{width}}rpx" mode="aspectFit" aria-label="{{value}}" />

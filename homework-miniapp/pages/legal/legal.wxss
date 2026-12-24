@@ -1,0 +1,1 @@
+page { background: #fff; } .h { margin: 32rpx 0 8rpx; } .p { font-size: 30rpx; line-height: 1.75; color: var(--ink-2); margin-bottom: 12rpx; }

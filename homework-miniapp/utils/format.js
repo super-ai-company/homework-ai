@@ -1,0 +1,20 @@
+const GRADES = ['一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三'];
+const pad = (n) => (n < 10 ? '0' + n : '' + n);
+
+/** 服务端给的是北京时间 2026-12-24T22:30:00，自己拆，避开 iOS 的日期解析差异 */
+function when(s) {
+  const m = /^(\d+)-(\d+)-(\d+)T(\d+):(\d+)/.exec(s || '');
+  if (!m) return '';
+  const now = new Date(Date.now() + (new Date().getTimezoneOffset() + 480) * 60000);
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(+m[1], m[2] - 1, +m[3])) / 86400000);
+  if (days === 0) return '今天 ' + pad(+m[4]) + ':' + m[5];
+  if (days === 1) return '昨天';
+  return (+m[1] === now.getFullYear() ? '' : m[1] + '年') + (+m[2]) + '月' + (+m[3]) + '日';
+}
+function toast(err, fallback) {
+  wx.showToast({ title: (err && err.message) || fallback || '出了点问题，请再试一次', icon: 'none', duration: 2600 });
+}
+function confirm(title, content, confirmText) {
+  return new Promise((resolve) => wx.showModal({ title, content, confirmText: confirmText || '确定', confirmColor: '#D9281E', success: (r) => resolve(!!r.confirm), fail: () => resolve(false) }));
+}
+module.exports = { GRADES, gradeName: (g) => GRADES[g - 1] || '', when, toast, confirm };

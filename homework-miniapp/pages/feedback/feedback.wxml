@@ -1,0 +1,5 @@
+<view class="wrap">
+  <view class="sub">某道题批错了，在那道题里点「批错了」最快。别的问题写在这里。</view>
+  <textarea class="ta" maxlength="500" placeholder="遇到了什么问题，或者希望有什么功能" placeholder-class="ph" bindinput="typing" />
+  <view class="btn {{ok ? '' : 'btn-off'}}" bindtap="send" hover-class="press">{{sending ? '正在发送' : '发送'}}</view>
+</view>

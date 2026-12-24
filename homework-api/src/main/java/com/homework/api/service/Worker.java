@@ -82,7 +82,7 @@ public class Worker {
             // 初批已完成、只差讲解的，接着讲解，不重批
             if (db.update("UPDATE hw_page SET status=?,claimed_at=NOW(3),attempts=attempts+1 WHERE id=? AND status=? AND attempts=?",
                     st.equals("explaining") ? "explaining" : "grading", p.get("id"), st, p.get("attempts")) == 1)
-                return db.one("SELECT p.*,h.grade,h.child_id,h.subject FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE p.id=?", p.get("id"));
+                return db.one("SELECT p.*,h.grade FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE p.id=?", p.get("id"));
         }
         return null;
     }
@@ -120,8 +120,8 @@ public class Worker {
             photo[0] = head.photo();
             if (!head.photo().equals("ok")) return;
             page.put("subject", head.subject());
-            db.update("UPDATE hw_homework SET subject=IF(subject='' OR subject='其他',?,subject),title=IF(title='' OR ?=1,?,title) WHERE id=?",
-                    head.subject(), page.get("pageNo"), head.title(), page.get("homeworkId"));
+            db.update("UPDATE hw_page SET subject=? WHERE id=?", head.subject(), id);
+            db.update("UPDATE hw_homework SET title=IF(title='' OR ?=1,?,title) WHERE id=?", page.get("pageNo"), head.title(), page.get("homeworkId"));
         }, i -> {
             // 用户中途删了作业：页面行没了，插入 0 行，后面的更新也都落空
             n[0] += db.update("INSERT INTO hw_item(page_id,homework_id,user_id,seq,no,stem,student,answer,verdict,ai_verdict,x0,y0,x1,y1,note) SELECT id,homework_id,user_id,?,?,?,?,?,?,?,?,?,?,?,? FROM hw_page WHERE id=?",
@@ -158,8 +158,8 @@ public class Worker {
 
     /** 二次核对后仍是错的才进错题本。 */
     private void collectMistakes(Object id) {
-        db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) SELECT i.user_id,h.child_id,i.id,h.subject,i.knowledge "
-                + "FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id WHERE i.page_id=? AND i.verdict='wrong'", id);
+        db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) SELECT i.user_id,h.child_id,i.id,p.subject,i.knowledge "
+                + "FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id JOIN hw_page p ON p.id=i.page_id WHERE i.page_id=? AND i.verdict='wrong'", id);
     }
 
     /** 每天清理：过期登录态、一天没提交的草稿、超过保存期的作业。 */

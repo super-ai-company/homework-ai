@@ -39,11 +39,10 @@ public class Admin {
     public Map<String, Object> feedback(boolean handled, String kind, int page) {
         int off = Math.max(0, page - 1) * 20;
         String k = "verdict".equals(kind) || "suggest".equals(kind) ? kind : "%";
-        List<Map<String, Object>> rows = db.list("SELECT f.*,i.stem,i.student,i.answer,i.no,i.x0,i.y0,i.x1,i.y1,p.image_key,h.grade,h.subject FROM hw_feedback f LEFT JOIN hw_item i ON i.id=f.item_id "
+        List<Map<String, Object>> rows = db.list("SELECT f.*,i.stem,i.student,i.answer,i.no,i.x0,i.y0,i.x1,i.y1,p.image_key,p.width,p.height,h.grade,p.subject FROM hw_feedback f LEFT JOIN hw_item i ON i.id=f.item_id "
                 + "LEFT JOIN hw_page p ON p.id=i.page_id LEFT JOIN hw_homework h ON h.id=i.homework_id WHERE f.handled=? AND f.kind LIKE ? ORDER BY f.id DESC LIMIT 20 OFFSET ?", handled, k, off);
         for (var r : rows) {
-            String key = Db.s(r.remove("imageKey"));
-            if (key != null) r.put("strip", images.stripUrl(key, Db.i(r.get("y0")), Db.i(r.get("y1"))));
+            if (r.get("imageKey") != null) images.putStrip(r);
         }
         return Map.of("list", rows, "total", db.count("SELECT COUNT(*) FROM hw_feedback WHERE handled=? AND kind LIKE ?", handled, k));
     }

@@ -1,0 +1,1 @@
+{ "name": "homework-preview", "private": true, "type": "module", "devDependencies": { "playwright-core": "1.58.2", "miniprogram-ci": "^2.1.0" } }

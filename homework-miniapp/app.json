@@ -1,0 +1,25 @@
+{
+  "pages": ["pages/home/home", "pages/mistakes/mistakes", "pages/me/me", "pages/shoot/shoot", "pages/result/result", "pages/item/item", "pages/child/child", "pages/feedback/feedback", "pages/legal/legal"],
+  "window": {
+    "navigationBarBackgroundColor": "#F3F6F4",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "红勾勾",
+    "backgroundColor": "#F3F6F4",
+    "backgroundTextStyle": "dark"
+  },
+  "tabBar": {
+    "color": "#66727F",
+    "selectedColor": "#D9281E",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      { "pagePath": "pages/home/home", "text": "批改", "iconPath": "images/tabbar/home.png", "selectedIconPath": "images/tabbar/home-active.png" },
+      { "pagePath": "pages/mistakes/mistakes", "text": "错题本", "iconPath": "images/tabbar/book.png", "selectedIconPath": "images/tabbar/book-active.png" },
+      { "pagePath": "pages/me/me", "text": "我的", "iconPath": "images/tabbar/me.png", "selectedIconPath": "images/tabbar/me-active.png" }
+    ]
+  },
+  "__usePrivacyCheck__": true,
+  "style": "v2",
+  "lazyCodeLoading": "requiredComponents",
+  "sitemapLocation": "sitemap.json"
+}

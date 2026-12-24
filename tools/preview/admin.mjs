@@ -1,0 +1,7 @@
+import { chromium } from 'playwright-core'; const O = process.argv[2];
+const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1280, height: 860 } }), errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto('http://127.0.0.1:19130/'); await p.getByLabel('管理员密码').fill('wrong-password'); await p.getByTestId('login').click(); await p.getByText('账号或密码不正确').waitFor(); await p.getByLabel('管理员密码').fill('dev-only-admin'); await p.getByTestId('login').click(); await p.getByText('家长改判率').waitFor(); await p.waitForTimeout(500); await p.screenshot({ path: O + '/adm1.png', fullPage: true });
+await p.getByText('改判和反馈').click(); await p.getByText('家长改成').first().waitFor(); await p.waitForTimeout(700); await p.screenshot({ path: O + '/adm2.png', fullPage: true });
+await p.locator('article button').first().click(); await p.getByPlaceholder('例如').fill('测试处理'); await p.locator('.el-message-box').getByText('标为已处理').last().click(); await p.getByText('没有待处理的反馈').waitFor(); await p.getByText('已处理', { exact: true }).first().click(); await p.getByText('处理说明：测试处理').waitFor();
+await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(300); console.log('手机宽溢出', await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)); await p.screenshot({ path: O + '/adm3.png' });
+await p.getByText('退出').click(); await p.getByTestId('login').waitFor(); console.log('后台流程通过，报错', errs); await b.close();

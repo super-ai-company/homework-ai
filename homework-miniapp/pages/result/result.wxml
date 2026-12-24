@@ -1,0 +1,51 @@
+<view wx:if="{{error}}" class="empty" style="padding-top: 200rpx"><view class="h2">{{error}}</view><view class="link" bindtap="load">再试一次</view></view>
+<view wx:elif="{{!page}}" class="wrap"><view class="skeleton" style="height: 110rpx; margin-bottom: 24rpx"></view><view class="skeleton" style="height: 900rpx"></view></view>
+<block wx:else>
+  <view class="score" aria-live="polite">
+    <block wx:if="{{page.status === 'failed'}}"><view class="grow"><view class="h2">{{fail.title}}</view><view class="sub">{{fail.tip}}</view></view></block>
+    <block wx:elif="{{busy}}">
+      <view class="pen"></view>
+      <view class="grow"><view class="h2">{{page.status === 'explaining' ? '有 ' + n.checking + ' 处再核对一遍' : n.all ? '正在批，已看 ' + n.all + ' 处' : '正在读题'}}</view>
+        <view class="sub">{{page.status === 'explaining' ? '确认真的错了才用红笔圈' : '题多的一页要一分钟左右，可以先去忙'}}</view></view>
+    </block>
+    <block wx:elif="{{!todo.length}}"><view class="grow"><view class="perfect">全对</view><view class="sub">{{n.correct}} 处都写对了，夸夸{{childName}}</view></view><pen-number value="{{n.correct}}" size="{{110}}" underline="{{true}}" /></block>
+    <block wx:else>
+      <pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /><text class="unit">处对</text>
+      <view class="rest"><view wx:if="{{n.wrong}}" class="tag tag-wrong">错 {{n.wrong}}</view><view wx:if="{{n.blank}}" class="tag tag-blank">没写 {{n.blank}}</view><view wx:if="{{n.unsure}}" class="tag tag-unsure">请看一眼 {{n.unsure}}</view></view>
+    </block>
+  </view>
+
+  <scroll-view wx:if="{{pages.length > 1}}" scroll-x class="tabs"><view class="tabs-in">
+    <view wx:for="{{pages}}" wx:key="id" class="tab {{index === cur ? 'tab-on' : ''}}" data-i="{{index}}" bindtap="turn" aria-role="button">第 {{item.pageNo}} 页<text wx:if="{{item.todo}}" class="dot">{{item.todo}}</text><text wx:elif="{{item.status === 'failed'}}" class="tab-bad">没批成</text></view>
+  </view></scroll-view>
+
+  <view class="photo" style="height: {{750 * ratio}}rpx">
+    <image class="img" src="{{page.image}}" mode="scaleToFill" bindtap="zoom" />
+    <marks wx:if="{{!zoomed}}" items="{{page.items}}" ratio="{{ratio}}" animate="{{live}}" bind:pick="pick" />
+    <view wx:if="{{page.status === 'pending' || (page.status === 'grading' && !n.all)}}" class="reading"></view>
+    <view class="big" bindtap="zoom" aria-role="button">放大看</view>
+  </view>
+
+  <view class="wrap">
+    <view wx:if="{{page.status === 'failed'}}" class="acts"><view class="btn" bindtap="again" hover-class="press">重新拍</view><view wx:if="{{fail.retry}}" class="btn btn-line" bindtap="retry" hover-class="press">再批一次</view></view>
+    <block wx:if="{{todo.length && !busy}}">
+      <view class="h2 list-h">要看的 {{todo.length}} 处</view>
+      <view wx:for="{{todo}}" wx:key="id" class="it sheet" data-id="{{item.id}}" bindtap="open" hover-class="press">
+        <view class="row"><text class="tag tag-{{item.verdict}}">{{item.tag}}</text><text class="no one grow">{{item.no}}</text><view class="chev"></view></view>
+        <view class="stem two">{{item.stem}}</view>
+        <view wx:if="{{item.verdict !== 'blank'}}" class="ans"><text class="mine">{{item.student || '看不清'}}</text><text wx:if="{{item.verdict === 'wrong'}}" class="right">{{item.answer}}</text></view>
+        <view wx:if="{{item.line}}" class="line two">{{item.line}}</view>
+      </view>
+    </block>
+    <view wx:if="{{!busy && page.status !== 'failed'}}" class="acts"><view class="btn {{todo.length ? 'btn-line' : ''}}" bindtap="again" hover-class="press">再批一页</view></view>
+    <view class="link" bindtap="del">删除这次作业</view>
+    <view class="ai-note">批改和讲解由 AI 生成，点照片上的记号可以改判</view>
+  </view>
+</block>
+
+<view wx:if="{{zoomed}}" class="viewer">
+  <movable-area class="area" scale-area><movable-view class="mv" direction="all" scale scale-min="1" scale-max="4" scale-value="{{1.6}}" style="height: {{750 * ratio}}rpx">
+    <image class="img" src="{{page.image}}" mode="scaleToFill" /><marks items="{{page.items}}" ratio="{{ratio}}" bind:pick="pick" />
+  </movable-view></movable-area>
+  <view class="close" bindtap="zoom" aria-role="button">关闭</view>
+</view>

@@ -1,0 +1,13 @@
+<view class="wrap">
+  <view wx:if="{{!id}}" class="intro">告诉我孩子读几年级，讲解会用他听得懂的话</view>
+  <view class="h2">怎么称呼</view>
+  <input class="input" value="{{name}}" maxlength="10" placeholder="小名就好，不用真名" placeholder-class="ph" bindinput="typing" />
+  <view class="h2 gap">几年级</view>
+  <view class="grades"><view wx:for="{{grades}}" wx:key="*this" class="g {{grade === index + 1 ? 'g-on' : ''}}" data-g="{{index + 1}}" bindtap="pick" aria-role="button">{{item}}</view></view>
+  <view wx:if="{{!id}}" class="agree" bindtap="toggle" aria-role="checkbox" aria-checked="{{agreed}}">
+    <view class="box {{agreed ? 'box-on' : ''}}"></view>
+    <view class="grow">我是孩子的监护人，或已得到监护人同意，并同意<text class="a" data-t="terms" catchtap="legal">使用条款</text>和<text class="a" data-t="privacy" catchtap="legal">隐私说明</text></view>
+  </view>
+  <view class="btn save {{ok ? '' : 'btn-off'}}" bindtap="save" hover-class="press">{{saving ? '正在保存' : then ? '好了，去拍作业' : '保存'}}</view>
+  <view wx:if="{{id}}" class="link" bindtap="del">删除这个孩子</view>
+</view>

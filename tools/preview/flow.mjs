@@ -1,0 +1,21 @@
+// 自动走一遍真实流程并截图：node tools/preview/flow.mjs <输出目录>。要先起后端和 server.mjs；会真实调用模型。
+import { chromium } from 'playwright-core'; import fs from 'node:fs'; import assert from 'node:assert/strict';
+const OUT = process.argv[2]; fs.mkdirSync(OUT, { recursive: true });
+const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+const p = await ctx.newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+let i = 0; const shot = async (n, full) => { await p.screenshot({ path: `${OUT}/${String(++i).padStart(2, '0')}-${n}.png`, fullPage: !!full }); };
+const tap = (t) => p.getByText(t, { exact: true }).filter({ visible: true }).first().click(); const see = (t, ms = 15000) => p.getByText(t).filter({ visible: true }).first().waitFor({ timeout: ms });
+const overflow = async () => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), '横向溢出');
+await p.goto('http://127.0.0.1:19140/'); await p.waitForTimeout(900); await shot('home-writing'); await p.waitForTimeout(1900); await shot('home-first'); await overflow();
+await tap('拍作业'); await see('怎么称呼'); await p.locator('input').fill('豆豆'); await tap('三年级'); await p.getByText('我是孩子的监护人').click({ position: { x: 5, y: 5 } }); await shot('child');
+await p.evaluate(() => { window.__PICK = ['/fixtures/math.jpg']; }); await tap('好了，去拍作业'); await see('再加一页'); await p.waitForTimeout(500); await shot('shoot');
+await tap('开始批改'); await see('正在读题'); await p.waitForTimeout(900); await shot('grading');
+await see(/已看 [3-9] 处/, 60000); await p.waitForTimeout(500); await shot('marks-landing'); await see('要看的', 120000); await p.waitForTimeout(1800); await shot('result'); await shot('result-full', true); await overflow();
+await tap('放大看'); await p.waitForTimeout(400); await shot('zoom'); await tap('关闭');
+await p.locator('.it').nth(0).click(); await see('错在哪'); await p.waitForTimeout(700); await shot('item'); await tap('看第一步'); await tap('下一步'); await tap('出一道同类题'); await see('写好了，看答案', 60000); await tap('写好了，看答案'); await p.waitForTimeout(400); await shot('item-full', true); await overflow();
+await tap('批错了？点这里改'); await p.waitForTimeout(200); await shot('fix'); await tap('其实写对了'); await see('改成对了'); await p.locator('#nav i').click(); await see('要看的'); await p.waitForTimeout(500);
+await p.locator('.it', { hasText: '84' }).click(); await see('先想一想'); await p.waitForTimeout(500); await shot('blank'); assert.equal(await p.getByText('正确答案').filter({ visible: true }).count(), 0, '没写的题露了答案'); await p.locator('#nav i').click();
+await p.locator('#nav i').click(); await see('最近批改'); await p.waitForTimeout(800); await shot('home', true);
+await p.locator('#tab div').nth(1).click(); await see('还没弄懂的题'); await p.waitForTimeout(900); await shot('mistakes', true); await overflow(); await tap('会了'); await see('划掉一道'); await p.waitForTimeout(400);
+await p.locator('#tab div').nth(2).click(); await see('豆豆'); await p.waitForTimeout(400); await shot('me', true); await tap('隐私说明'); await see('我们收集什么'); await shot('privacy', true); await p.locator('#nav i').click(); await tap('意见反馈'); await see('写在这里'); await shot('feedback');
+console.log('截图', i, '张；页面报错', errs.length, errs.slice(0, 5)); await b.close(); process.exit(errs.length ? 1 : 0);

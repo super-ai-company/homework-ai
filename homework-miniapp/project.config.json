@@ -1,0 +1,11 @@
+{
+  "description": "红勾勾 · AI 批改作业小程序（原生）。正式 AppID 注册后替换 appid；本文件不放密钥",
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "libVersion": "3.8.10",
+  "appid": "touristappid",
+  "projectname": "homework-miniapp",
+  "packOptions": { "ignore": [{ "value": "scripts", "type": "folder" }], "include": [] },
+  "setting": { "urlCheck": true, "es6": true, "enhance": true, "postcss": true, "minified": true, "minifyWXSS": true, "minifyWXML": true, "checkSiteMap": false, "ignoreUploadUnusedFiles": true, "uploadWithSourceMap": true, "babelSetting": { "ignore": [], "disablePlugins": [], "outputPath": "" } },
+  "condition": {}
+}
