@@ -30,13 +30,14 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 作业照片。入库前统一重新编码：转正、缩到长边 2200、去掉拍摄地点等附加信息。
+ * 作业照片。入库前统一重新编码：转正、缩到长边 2000、去掉拍摄地点等附加信息。
  * 对外只发限时签名地址，拿到别人的编号也看不到图。
  */
 @Component
 public class Images {
     private static final Logger log = LoggerFactory.getLogger(Images.class);
-    private static final int MAX_SIDE = 2200;
+    /** 和评测卷子一样大。改大改小都要用手机原图大小的卷子重新评测 */
+    private static final int MAX_SIDE = 2000;
     private static final long MAX_PIXELS = 60_000_000L;
     public record Saved(String key, int width, int height) {}
 

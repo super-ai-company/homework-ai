@@ -32,8 +32,8 @@ homework:
   ai:
     base-url: ${HOMEWORK_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}
     api-key: ${HOMEWORK_AI_API_KEY:}
-    vision-model: ${HOMEWORK_AI_VISION_MODEL:qwen3-vl-plus}
-    # 走网关时，网关可能悄悄换模型：填评测过的模型名（一部分即可，逗号隔开），应答的不在其中就算失败，宁可没批成也不批错
+    vision-model: ${HOMEWORK_AI_VISION_MODEL:qwen4-max}
+    # 走网关时，网关可能悄悄换模型：填评测过关的型号（逗号隔开，应答里含这几个字就算；别写太短，免得没评测过的也混进来），不在其中就算失败，宁可没批成也不批错
     expect-model: ${HOMEWORK_AI_EXPECT_MODEL:}
     text-model: ${HOMEWORK_AI_TEXT_MODEL:}
     # 供应商自己的参数（JSON），原样并进请求体，如千问的 {"enable_thinking":false}
