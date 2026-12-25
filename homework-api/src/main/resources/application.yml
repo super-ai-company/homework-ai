@@ -38,8 +38,10 @@ homework:
     text-model: ${HOMEWORK_AI_TEXT_MODEL:}
     # 供应商自己的参数（JSON），原样并进请求体，如千问的 {"enable_thinking":false}
     extra-body: ${HOMEWORK_AI_EXTRA_BODY:}
-    # 同时发给模型的请求数上限（一页会同时批上下两半）
-    max-concurrent: ${HOMEWORK_AI_MAX_CONCURRENT:6}
+    # 快批时另加的参数。填了就分两遍批：先快批给家长看，再细看一遍补漏；留空只批一遍
+    fast-body: ${HOMEWORK_AI_FAST_BODY:}
+    # 同时发给模型的请求数上限（一页同时批上下两半：快批 3 页，细看 2 页）
+    max-concurrent: ${HOMEWORK_AI_MAX_CONCURRENT:10}
     # 线路抖动（5xx、限流、连不上、超时）时隔几秒再批，依次用完才算没批成
     retry-seconds: ${HOMEWORK_AI_RETRY_SECONDS:4,15,30,60}
     provider-name: ${HOMEWORK_AI_PROVIDER_NAME:通义千问}

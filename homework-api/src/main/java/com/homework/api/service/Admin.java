@@ -34,6 +34,7 @@ public class Admin {
         m.put("daily", db.list("SELECT DATE(p.created_at) day,COUNT(*) pages,COUNT(DISTINCT p.user_id) users,SUM(p.status='failed') failed FROM hw_page p WHERE p.status<>'uploaded' AND p.created_at>=CURDATE()-INTERVAL ? DAY GROUP BY DATE(p.created_at) ORDER BY day DESC", d - 1));
         m.put("ai", db.list("SELECT purpose,model,COUNT(*) calls,SUM(ok=0) failed,ROUND(AVG(IF(ok,ms,NULL))) avg_ms,MAX(ms) max_ms,SUM(prompt_tokens) tokens_in,SUM(completion_tokens) tokens_out "
                 + "FROM hw_ai_call WHERE created_at>=CURDATE()-INTERVAL ? DAY GROUP BY purpose,model ORDER BY calls DESC", d - 1));
+        m.put("looks", db.one("SELECT COUNT(*) total,COALESCE(SUM(recheck=3),0) done,COALESCE(SUM(recheck=4),0) failed,COALESCE(SUM(found>0),0) changed,COALESCE(SUM(found),0) found FROM hw_page WHERE recheck>0 AND created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
         m.put("errors", db.list("SELECT error_code,COUNT(*) n FROM hw_page WHERE status='failed' AND created_at>=CURDATE()-INTERVAL ? DAY GROUP BY error_code ORDER BY n DESC", d - 1));
         return m;
     }

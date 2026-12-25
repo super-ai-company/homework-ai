@@ -6,10 +6,11 @@
     <block wx:elif="{{busy}}">
       <view class="pen"></view>
       <view class="grow"><view class="h2">{{page.status === 'explaining' ? '有 ' + n.checking + ' 处再核对一遍' : n.all ? '正在批，已看 ' + n.all + ' 处' : '正在读题'}}</view>
-        <view class="sub">{{page.status === 'explaining' ? '确认真的错了才用红笔圈' : slow ? '现在批改的人有点多，会自动接着批，不用重拍' : '题多的一页要一分钟左右，可以先去忙'}}</view></view>
+        <view class="sub">{{page.status === 'explaining' ? '确认真的错了才用红笔圈' : slow ? '现在批改的人有点多，会自动接着批，不用重拍' : '一般二十秒左右，题多的一页会久一点'}}</view></view>
     </block>
     <block wx:elif="{{essayOnly}}"><view class="grow"><view class="h2">作文批好了</view><view class="sub">{{n.wrong ? '圈出 ' + n.wrong + ' 处错字和病句，点评在照片下面' : '没有发现错字和病句，点评在照片下面'}}</view></view><pen-number wx:if="{{n.wrong}}" value="{{n.wrong}}" size="{{96}}" underline="{{true}}" /></block>
     <block wx:elif="{{todo.length && done === todo.length}}"><view class="grow"><view class="perfect">都弄懂了</view><view class="sub">这页要看的 {{todo.length}} 处，一处不剩</view></view><pen-number value="{{n.correct + todo.length}}" size="{{110}}" underline="{{true}}" /></block>
+    <block wx:elif="{{!todo.length && page.look === 'doing'}}"><view class="grow"><view class="h2">第一遍都对</view><view class="sub">正在再细看一遍，看完告诉你</view></view><pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /></block>
     <block wx:elif="{{!todo.length}}"><view class="grow"><view class="perfect">全对</view><view class="sub">{{n.correct}} 处都写对了，夸夸{{childName}}</view></view><pen-number value="{{n.correct}}" size="{{110}}" underline="{{true}}" /></block>
     <block wx:else>
       <pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /><text class="unit">处对</text>
@@ -29,7 +30,7 @@
     <view class="big" catchtap="zoom" aria-role="button"><text class="big-t">放大看</text></view>
   </view>
   <view wx:if="{{!busy && page.status === 'done'}}" class="says">
-    <view class="grow sub">{{fixed ? '你改过 ' + fixed + ' 处，以你改的为准' : 'AI 也会看走眼，你说了算'}}</view>
+    <view wx:if="{{page.look === 'doing'}}" class="pen pen-s"></view><view class="grow sub" aria-live="polite">{{says}}</view>
     <view class="says-b" bindtap="edit" hover-class="press" aria-role="button"><view class="nib"></view>批错了？改一下</view>
   </view>
 

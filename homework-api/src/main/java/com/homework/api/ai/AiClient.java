@@ -39,34 +39,38 @@ public class AiClient {
     private final AtomicInteger failures = new AtomicInteger();
     private final AtomicLong openUntil = new AtomicLong();
     private final java.util.concurrent.Semaphore gate;
-    private final Map<String, Object> extra;
+    private final Map<String, Object> extra, quick;
 
     public AiClient(AppProps props, ObjectMapper mapper, Db db) {
         this.props = props;
         this.mapper = mapper;
         this.db = db;
         this.gate = new java.util.concurrent.Semaphore(Math.max(1, props.aiMaxConcurrent), true);
-        this.extra = extra(props.aiExtraBody);
+        this.extra = params("extra-body", props.aiExtraBody);
+        this.quick = params("fast-body", props.aiFastBody);
     }
 
     /** 写错了就别启动：悄悄忽略的话，跑的就不是评测过的那套参数。 */
-    private Map<String, Object> extra(String json) {
+    private Map<String, Object> params(String name, String json) {
         if (json == null || json.isBlank()) return Map.of();
         try {
             return mapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {});
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new IllegalStateException("homework.ai.extra-body 不是合法的 JSON 对象");
+            throw new IllegalStateException("homework.ai." + name + " 不是合法的 JSON 对象");
         }
     }
 
     /** 连续失败的保护期内先别派新任务，免得一批页面瞬间全失败。 */
     public boolean available() { return openUntil.get() <= System.currentTimeMillis(); }
 
-    /** @param image 可为空；有图时用视觉模型 */
-    public JsonNode json(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
+    /** 配了快批参数，才分两遍批 */
+    public boolean twoPass() { return !quick.isEmpty(); }
+
+    /** @param fast 用快批的参数  @param image 可为空；有图时用视觉模型 */
+    public JsonNode json(String purpose, boolean fast, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
         enter(timeoutSeconds);
         try {
-            return doJson(purpose, version, prompt, image, pageId, timeoutSeconds, maxTokens);
+            return doJson(purpose, fast, version, prompt, image, pageId, timeoutSeconds, maxTokens);
         } finally {
             gate.release();
         }
@@ -85,7 +89,7 @@ public class AiClient {
         }
     }
 
-    private JsonNode doJson(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
+    private JsonNode doJson(String purpose, boolean fast, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens) {
         if (!props.aiConfigured()) throw new AiException("not_configured");
         if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
         String asked = image != null ? props.visionModel : props.textModel(), model = asked;
@@ -97,7 +101,7 @@ public class AiClient {
                 // 两次加起来也不超过总时限：家长在等的请求，网关 95 秒就断
                 int left = timeoutSeconds - (int) ((System.currentTimeMillis() - t0) / 1000);
                 if (attempt > 0 && left < 8) break;
-                HttpRequest req = build(asked, prompt, image, left, maxTokens, false);
+                HttpRequest req = build(asked, fast, prompt, image, left, maxTokens, false);
                 HttpResponse<String> res = send(req, HttpResponse.BodyHandlers.ofString());
                 int code = res.statusCode();
                 if (code / 100 == 2) {
@@ -137,16 +141,16 @@ public class AiClient {
      * 流式：每收到一段就把「到目前为止的全文」交给 onText，它返回 false 就提前断开。没开始输出前的 429/5xx 重试一次，开始后失败直接抛出，由任务队列整页重来。
      * 总时限由看门狗断开，防止上游卡住占着线程。
      */
-    public void stream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
+    public void stream(String purpose, boolean fast, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
         enter(timeoutSeconds);
         try {
-            doStream(purpose, version, prompt, image, pageId, timeoutSeconds, maxTokens, onText);
+            doStream(purpose, fast, version, prompt, image, pageId, timeoutSeconds, maxTokens, onText);
         } finally {
             gate.release();
         }
     }
 
-    private void doStream(String purpose, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
+    private void doStream(String purpose, boolean fast, String version, String prompt, byte[] image, Long pageId, int timeoutSeconds, int maxTokens, java.util.function.Predicate<CharSequence> onText) {
         if (!props.aiConfigured()) throw new AiException("not_configured");
         if (openUntil.get() > System.currentTimeMillis()) throw new AiException("breaker_open");
         String asked = props.visionModel, model = asked;
@@ -158,7 +162,7 @@ public class AiClient {
             for (int attempt = 0; attempt < 2; attempt++) {
                 int left = timeoutSeconds - (int) ((System.currentTimeMillis() - t0) / 1000);
                 if (attempt > 0 && left < 15) break;
-                HttpRequest req = build(asked, prompt, image, left, maxTokens, true);
+                HttpRequest req = build(asked, fast, prompt, image, left, maxTokens, true);
                 var res = send(req, HttpResponse.BodyHandlers.ofInputStream());
                 int code = res.statusCode();
                 if (code / 100 != 2) {
@@ -254,13 +258,14 @@ public class AiClient {
     }
 
     private void fail(String err) {
+        if (err.equals("interrupted")) return; // 我们自己叫停的，不算模型故障
         if (failures.incrementAndGet() < BREAKER_THRESHOLD) return;
         openUntil.set(System.currentTimeMillis() + BREAKER_MS);
         failures.set(0);
         ailog.error("模型连续失败，暂停 {} 秒 lastError={}", BREAKER_MS / 1000, err);
     }
 
-    private HttpRequest build(String model, String prompt, byte[] image, int timeoutSeconds, int maxTokens, boolean stream) throws Exception {
+    private HttpRequest build(String model, boolean fast, String prompt, byte[] image, int timeoutSeconds, int maxTokens, boolean stream) throws Exception {
         List<Map<String, Object>> content = new ArrayList<>();
         if (image != null) content.add(Map.of("type", "image_url", "image_url",
                 Map.of("url", "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(image))));
@@ -270,6 +275,7 @@ public class AiClient {
         body.put("messages", List.of(Map.of("role", "user", "content", content)));
         body.put("max_tokens", maxTokens);
         body.putAll(extra);
+        if (fast) body.putAll(quick);
         if (stream) {
             body.put("stream", true);
             body.put("stream_options", Map.of("include_usage", true));

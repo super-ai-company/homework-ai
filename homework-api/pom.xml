@@ -8,7 +8,7 @@
   </parent>
   <groupId>com.homework</groupId>
   <artifactId>homework-api</artifactId>
-  <version>1.3.0</version>
+  <version>1.4.0</version>
   <properties><java.version>17</java.version></properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>

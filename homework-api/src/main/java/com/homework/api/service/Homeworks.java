@@ -34,7 +34,8 @@ public class Homeworks {
     private static final int DAILY_EXTRAS = 60;
     private static final int MAX_LIST = 200;
     private static final double PAPER_RATIO = 0.26;
-    /** 家长补的记号：序号从 1000 起，和机器批的错开；一页最多补 40 处 */
+    /** 第一遍批的序号在 700 以下；细看补的从 700 起，家长补的从 1000 起。一页最多补 40 处 */
+    static final int LATE_SEQ = 700;
     private static final int OWN_SEQ = 1000, MAX_OWN = 40, MAX_TEXT = 200;
     /** 这处已经弄懂：错题划掉了，或没写的补好了。i 是 hw_item，k 是左连的 hw_mistake */
     static final String DONE = "((i.verdict='wrong' AND COALESCE(k.mastered,0)=1) OR (i.verdict='blank' AND i.settled=1))";
@@ -182,7 +183,7 @@ public class Homeworks {
         var rows = db.list("SELECT h.id,h.title,h.created_at,"
                 + "GROUP_CONCAT(DISTINCT NULLIF(NULLIF(p.subject,'其他'),'') ORDER BY p.page_no SEPARATOR '、') subject,"
                 + "COUNT(DISTINCT p.id) pages,"
-                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.status='failed') failed, SUM(p.review IS NOT NULL) essays, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
+                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.recheck IN (1,2)) looking, SUM(p.status='failed') failed, SUM(p.review IS NOT NULL) essays, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
                 + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT ?",
                 uid, childId, before <= 0 ? Long.MAX_VALUE : before, rows(limit));
         var counts = counts(rows.stream().map(r -> r.get("id")).toList());
@@ -214,7 +215,7 @@ public class Homeworks {
         Map<String, Object> m = new LinkedHashMap<>();
         for (String k : List.of("id", "childId", "grade", "title", "createdAt")) m.put(k, h.get(k));
         m.put("counts", counts(List.of(hid)).get(hid));
-        var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code,review FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
+        var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code,review,recheck,found FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
         var items = db.list("SELECT i.id,i.page_id,i.kind,i.seq,i.no,i.stem,i.student,i.answer,i.verdict,i.x0,i.y0,i.x1,i.y1,i.note,i.cause,i.hint,i.knowledge,i.user_fixed,i.ai_verdict='none' own," + DONE + " done "
                 + "FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.homework_id=? ORDER BY i.page_id,i.seq", hid);
         for (var i : items) {
@@ -225,6 +226,8 @@ public class Homeworks {
         for (var p : pages) {
             p.put("image", images.url(Db.s(p.remove("imageKey"))));
             p.put("review", review(p.get("review")));
+            int look = Db.i(p.remove("recheck"));
+            p.put("look", look == 0 ? "" : look < 3 ? "doing" : look == 3 ? "done" : "failed"); // 先快批，再细看一遍
             boolean settled = "done".equals(p.get("status"));
             p.put("items", inOrder(items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).toList()).stream().map(Homeworks::hideBlankAnswer)
                     // 复核没做完之前，有疑问的只说「核对中」，不先冤枉孩子
@@ -234,10 +237,10 @@ public class Homeworks {
         return m;
     }
 
-    /** 家长补的那几处按位置插回去，一处一处看的时候不用跳来跳去。 */
+    /** 后来补的（细看补的、家长补的）按位置插回去，一处一处看的时候不用跳来跳去。 */
     private static List<Map<String, Object>> inOrder(List<Map<String, Object>> items) {
-        List<Map<String, Object>> out = new ArrayList<>(items.stream().filter(i -> !Db.b(i.get("own"))).toList());
-        for (var o : items) if (Db.b(o.get("own"))) {
+        List<Map<String, Object>> out = new ArrayList<>(items.stream().filter(i -> Db.i(i.get("seq")) < LATE_SEQ).toList());
+        for (var o : items) if (Db.i(o.get("seq")) >= LATE_SEQ) {
             int at = 0;
             while (at < out.size() && Db.i(out.get(at).get("y0")) < Db.i(o.get("y1"))) at++;
             out.add(at, o);
@@ -417,6 +420,12 @@ public class Homeworks {
         db.update("INSERT INTO hw_feedback(user_id,item_id,kind,ai_verdict,user_verdict,content) VALUES (?,?,'verdict',?,?,?)", uid, id, ai, user, diff);
     }
 
+    /** 二次核对后仍是错的才进错题本。 */
+    void collectMistakes(Object pageId) {
+        db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) SELECT i.user_id,h.child_id,i.id,p.subject,i.knowledge "
+                + "FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id JOIN hw_page p ON p.id=i.page_id WHERE i.page_id=? AND i.verdict='wrong'", pageId);
+    }
+
     private void addMistake(Map<String, Object> r) {
         db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) VALUES (?,?,?,?,?)",
                 r.get("userId"), r.get("childId"), r.get("id"), Db.s(r.get("subject")).isEmpty() ? "其他" : r.get("subject"), r.get("knowledge"));
@@ -495,7 +504,7 @@ public class Homeworks {
         if (!Db.s(r.get("cause")).isEmpty()) return item(uid, id);
         useExtra(uid);
         try {
-            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(toItem(r)), Db.num(r.get("pageId")), 70);
+            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(toItem(r)), Db.num(r.get("pageId")), 70, false);
             if (out.isEmpty()) throw new AiException("empty");
             Grader.Explain e = out.get(0);
             // 当时没复核成的先标了「请看一眼」，补讲解时一起定下来

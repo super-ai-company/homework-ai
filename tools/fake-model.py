@@ -25,7 +25,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if self.path == "/plan":
             with LOCK: PLAN.clear(); PLAN.update(b); LOG.clear()
             return self.send(200, b"{}")
-        text = next(c["text"] for c in b["messages"][0]["content"] if c["type"] == "text"); k = kind(text)
+        text = next(c["text"] for c in b["messages"][0]["content"] if c["type"] == "text"); k = kind(text) + ("2" if b.get("enable_thinking") else "")  # 细看的那一遍：top2、bottom2、explain2、essay2
         with LOCK:
             n = LOG[k] = LOG.get(k, 0) + 1
             steps = PLAN.get(k) or [{"json": {"photo": "ok", "subject": "数学", "title": "卷", "items": []}}]

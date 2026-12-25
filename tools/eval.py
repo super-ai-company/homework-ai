@@ -65,16 +65,19 @@ def main():
         hid = call("POST", "/homeworks", {"childId": kid}, token)["id"]
         upload(token, hid, 1, f)
         call("POST", f"/homeworks/{hid}/submit", {}, token)
-        t = time.time(); shown = first = None
+        t = time.time(); shown = first = ready = None
         while True:
             p = call("GET", f"/homeworks/{hid}", token=token)["pages"][0]
             if p["items"] and first is None: first = time.time() - t
             if p["status"] in ("explaining", "done") and shown is None: shown = time.time() - t
-            if p["status"] in ("done", "failed"): break
+            if p["status"] in ("done", "failed") and ready is None: ready = time.time() - t; early = {(i["id"], i["verdict"]) for i in p["items"]}
+            if p["status"] == "failed" or p["status"] == "done" and p.get("look") != "doing": break
             time.sleep(1)
         items = p["items"]; used = time.time() - t
         if A.out: save(token, f.stem, p)
-        print(f"== {f.stem}: {p['status']} {p['errorCode']} 第一笔 {first or 0:.0f}s 出对错 {shown or 0:.0f}s 讲解完 {used:.0f}s 共 {len(items)} 处 讲解={p['explained']}")
+        print(f"== {f.stem}: {p['status']} {p['errorCode']} 第一笔 {first or 0:.0f}s 出对错 {shown or 0:.0f}s 讲解完 {ready:.0f}s 细看完 {used:.0f}s 共 {len(items)} 处 讲解={p['explained']} 细看={p.get('look')} 补改={p.get('found')}")
+        late = [i for i in items if (i["id"], i["verdict"]) not in early]
+        for i in late: print("    细看后", i["verdict"], i["no"], i["stem"][:22], "| 写", i["student"][:20])
         if "expect" in meta:  # 真卷：不逐空对答案，只看有没有冤枉和漏报
             for e in meta["expect"]:
                 n = sum(i["verdict"] in e["verdict"] and i["y0"] >= e["y"][0] and i["y1"] <= e["y"][1] for i in items)

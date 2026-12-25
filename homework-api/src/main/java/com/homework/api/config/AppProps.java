@@ -22,9 +22,11 @@ public class AppProps {
     @Value("${homework.ai.text-model:}") public String textModel;
     /** 供应商自己的参数（JSON），原样并进请求体，如千问的 {"enable_thinking":false}；留空不加 */
     @Value("${homework.ai.extra-body:}") public String aiExtraBody;
+    /** 快批时另加的参数（JSON），如 {"enable_thinking":false}。填了就分两遍批：先快批给家长看，再细看一遍补漏；留空只批一遍 */
+    @Value("${homework.ai.fast-body:}") public String aiFastBody;
     /** 模型线路出问题时，隔多久再试（秒），试完为止 */
     @Value("${homework.ai.retry-seconds:4,15,30,60}") public int[] retrySeconds;
-    @Value("${homework.ai.max-concurrent:6}") public int aiMaxConcurrent;
+    @Value("${homework.ai.max-concurrent:10}") public int aiMaxConcurrent;
     @Value("${homework.ai.provider-name:}") public String providerName;
 
     @Value("${homework.wechat.app-id:}") public String wechatAppId;

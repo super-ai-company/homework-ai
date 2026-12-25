@@ -29,7 +29,7 @@ Page({
       const me = app.take(h.me), c = app.child(), rows = h.homeworks;
       this.setData({ child: c && Object.assign({ gradeName: F.gradeName(c.grade) }, c), left: Math.max(0, me.dailyPages - me.usedPages), list: rows.map(view), loading: false, error: '', more: rows.length === limit });
       this.show(h.pick, rows.some((r) => !(r.waiting > 0) && r.failed < r.pages));
-      if (rows.some((r) => r.waiting > 0)) this.poll = setTimeout(() => this.load(), 4000);
+      if (rows.some((r) => r.waiting > 0 || r.looking > 0)) this.poll = setTimeout(() => this.load(), 4000);
     }).catch((e) => {
       this.setData({ loading: false, error: e.message, child: this.data.child || app.child() });
     });
@@ -97,6 +97,7 @@ function view(r) {
   if (r.waiting > 0) state = 'busy';
   else if (r.failed >= r.pages) state = 'failed';
   else if (todo > 0) state = '';
+  else if (r.looking > 0) state = 'looking'; // 第一遍都对，先别说「全对」
   else if (all) state = 'settled';
   else if (r.essays > 0) state = 'essay'; // 有作文点评就提示去看，别被「全对」盖住
   return { id: r.id, title: F.math(r.title), subject: r.subject || '', bad: r.failed, pages: r.pages, when: F.when(r.createdAt), image: api.fileUrl(r.image), todo, state };

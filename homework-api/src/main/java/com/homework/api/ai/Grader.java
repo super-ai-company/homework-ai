@@ -38,6 +38,7 @@ public class Grader {
     }
 
     public boolean available() { return ai.available(); }
+    public boolean twoPass() { return ai.twoPass(); }
 
     /** 一页分上下两半同时批，中间留一条重叠带防漏；重叠带里的重复由调用方去掉。 */
     public enum Half {
@@ -48,10 +49,10 @@ public class Grader {
         public boolean owns(int[] box) { int y = (box[1] + box[3]) / 2; return this == TOP ? y < 545 : y > 455; }
     }
 
-    /** 初批。模型每写完一项就立刻回调，照片上的红笔可以一处一处落下。onHead 返回 false 表示不用往下批了。 */
-    public void grade(byte[] jpeg, int grade, Half half, Long pageId, Predicate<Head> onHead, Consumer<Item> onItem) {
+    /** 初批（careful = 细看的那一遍）。模型每写完一项就立刻回调，照片上的红笔可以一处一处落下。onHead 返回 false 表示不用往下批了。 */
+    public void grade(byte[] jpeg, int grade, Half half, Long pageId, boolean careful, Predicate<Head> onHead, Consumer<Item> onItem) {
         ItemReader reader = new ItemReader(mapper, onHead, i -> { if (half.owns(i.box())) onItem.accept(i); });
-        ai.stream("grade", Prompts.VERSION, Prompts.render("grade", Map.of("grade", Prompts.grade(grade), "part", half.rule)), jpeg, pageId, 170, 16000, reader::read);
+        ai.stream(careful ? "recheck" : "grade", !careful, Prompts.VERSION, Prompts.render("grade", Map.of("grade", Prompts.grade(grade), "part", half.rule)), jpeg, pageId, 170, 16000, reader::read);
         if (!reader.complete()) throw new AiException(reader.started() ? "truncated" : "bad_json"); // 断在半截不能当批完
     }
 
@@ -133,7 +134,7 @@ public class Grader {
         return new Item(seq, text(n, "no", 40), stem, student, answer, verdict, box, text(n, "note", 500), essay ? "essay" : "");
     }
 
-    public List<Explain> explain(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, int timeoutSeconds) {
+    public List<Explain> explain(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, int timeoutSeconds, boolean careful) {
         try {
             List<Map<String, Object>> in = new ArrayList<>();
             for (Item i : items) {
@@ -145,7 +146,7 @@ public class Grader {
                 m.put("box", i.box());
                 in.add(m);
             }
-            JsonNode r = ai.json("explain", Prompts.VERSION, Prompts.render("explain", Map.of("grade", Prompts.grade(grade),
+            JsonNode r = ai.json("explain", !careful, Prompts.VERSION, Prompts.render("explain", Map.of("grade", Prompts.grade(grade),
                     "subject", subject, "items", mapper.writeValueAsString(in))), jpeg, pageId, timeoutSeconds, 12000);
             List<Explain> out = new ArrayList<>();
             for (JsonNode n : r.path("items")) {
@@ -169,7 +170,7 @@ public class Grader {
             facts.put("stem", it.stem());
             facts.put("student", it.student());
             facts.put("answer", blank ? "" : it.answer());
-            JsonNode r = ai.json("fixed", Prompts.VERSION, Prompts.render("fixed", Map.of("grade", Prompts.grade(grade), "subject", subject, "box", mapper.writeValueAsString(it.box()),
+            JsonNode r = ai.json("fixed", true, Prompts.VERSION, Prompts.render("fixed", Map.of("grade", Prompts.grade(grade), "subject", subject, "box", mapper.writeValueAsString(it.box()),
                     "verdict", blank ? "没写" : essay ? "写错了。这是作文里的一处错字或病句，student 只抄出错的那个词，answer 写改正后的，stem 写错误种类" : "写错了",
                     "facts", mapper.writeValueAsString(facts))), jpeg, pageId, timeoutSeconds, 8000);
             String et = r.path("errorType").asText("");
@@ -182,11 +183,11 @@ public class Grader {
     }
 
     /** 作文：核实每处错字病句，再写点评。没有错处也要点评。 */
-    public Essay essay(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId) {
+    public Essay essay(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, boolean careful) {
         try {
             List<Map<String, Object>> in = new ArrayList<>();
             for (Item i : items) in.add(Map.of("seq", i.seq(), "kind", i.stem(), "student", i.student(), "answer", i.answer(), "box", i.box()));
-            JsonNode r = ai.json("essay", Prompts.VERSION, Prompts.render("essay", Map.of("grade", Prompts.grade(grade), "subject", subject, "items", mapper.writeValueAsString(in))), jpeg, pageId, 120, 8000);
+            JsonNode r = ai.json("essay", !careful, Prompts.VERSION, Prompts.render("essay", Map.of("grade", Prompts.grade(grade), "subject", subject, "items", mapper.writeValueAsString(in))), jpeg, pageId, 120, 8000);
             List<EssayItem> out = new ArrayList<>();
             for (JsonNode n : r.path("items")) out.add(new EssayItem(n.path("seq").asInt(-1), n.path("ok").asBoolean(false), text(n, "knowledge", 30), text(n, "cause", 500)));
             List<Item> more = new ArrayList<>();
@@ -214,7 +215,7 @@ public class Grader {
     }
 
     public Practice practice(int grade, String subject, String stem, String answer, String knowledge, List<String> used) {
-        JsonNode r = ai.json("practice", Prompts.VERSION, Prompts.render("practice", Map.of("grade", Prompts.grade(grade), "subject", subject,
+        JsonNode r = ai.json("practice", true, Prompts.VERSION, Prompts.render("practice", Map.of("grade", Prompts.grade(grade), "subject", subject,
                 "stem", stem, "answer", answer, "knowledge", knowledge, "used", used.isEmpty() ? "无" : String.join("；", used))), null, null, 60, 3000);
         String s = text(r, "stem", 1000), a = text(r, "answer", 1000);
         if (s.isEmpty() || a.isEmpty()) throw new AiException("bad_json");

@@ -21,5 +21,6 @@ export interface Overview {
   daily: { day: string; pages: number; users: number; failed: number }[];
   ai: { purpose: string; model: string; calls: number; failed: number; avgMs: number; maxMs: number; tokensIn: number; tokensOut: number }[];
   errors: { errorCode: string; n: number }[];
+  looks: { total: number; done: number; failed: number; changed: number; found: number };
 }
 export interface Feedback { id: number; kind: string; aiVerdict: string; userVerdict: string; content: string; reply: string; createdAt: string; no?: string; stem?: string; student?: string; answer?: string; grade?: number; subject?: string; strip?: string; stripRatio?: number; stripBox?: number[] }

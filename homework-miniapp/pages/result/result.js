@@ -12,7 +12,7 @@ const FAIL = {
 
 Page({
   data: { demo: false, page: null, pages: [], cur: 0, n: {}, todo: [], done: 0, left: 0, perfect: false, busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, sending: false, essayOnly: false, slow: false, childName: '',
-    editing: false, inked: false, fixing: false, saving: false, spot: null, pic: null, fixed: 0 },
+    editing: false, inked: false, fixing: false, saving: false, spot: null, pic: null, fixed: 0, says: '' },
 
   onLoad(q) {
     const isDemo = q.id === 'demo';
@@ -40,7 +40,7 @@ Page({
       this.setData({ live, error: '', childName: kid ? kid.name : '孩子' });
       this.show(pages, this.data.cur);
       const busy = pages.some((p) => BUSY.indexOf(p.status) >= 0);
-      if (this.shown && (busy || pages.some((p) => p.items.some((i) => i.writing)))) this.timer = setTimeout(() => this.load(), busy ? 1100 : 2500); // 改过的题，讲解还在写
+      if (this.shown && (busy || pages.some((p) => p.look === 'doing' || p.items.some((i) => i.writing)))) this.timer = setTimeout(() => this.load(), busy ? 1100 : 2500); // 在再细看一遍，或改过的题讲解还在写
     }).catch((e) => {
       this.fails = (this.fails || 0) + 1;
       if (!this.data.page || e.status === 404) this.setData({ error: e.message, page: null });
@@ -56,8 +56,10 @@ Page({
     }));
     const busy = BUSY.indexOf(p.status) >= 0, done = todo.filter((i) => i.done).length;
     if (this.data.busy && !busy && cur === this.data.cur && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
+    const fixed = p.all.filter((i) => i.userFixed).length, looking = p.look === 'doing';
     this.setData({
-      pages, cur, page: p, n, todo, busy, done, fixed: p.all.filter((i) => i.userFixed).length, left: pages.reduce((s, x) => s + x.todo, 0), perfect: !busy && p.status === 'done' && !p.review && n.correct > 0 && done === todo.length, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
+      says: says(p, fixed),
+      pages, cur, page: p, n, todo, busy, done, fixed, left: pages.reduce((s, x) => s + x.todo, 0), perfect: !busy && !looking && p.status === 'done' && !p.review && n.correct > 0 && done === todo.length, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
       fail: p.status === 'failed' ? FAIL[p.errorCode] || { title: '这次没批成', tip: '再批一次不会另扣次数', retry: true } : {}
     });
   },
@@ -133,5 +135,13 @@ Page({
   onShareAppMessage() { return { title: '作业拍一张，红笔帮你批', path: '/pages/home/home', imageUrl: '/images/share.jpg' }; }
 });
 
+/** 照片下面那句话：批到哪一步了，谁说了算 */
+function says(p, fixed) {
+  if (p.look === 'doing') return '正在再细看一遍';
+  if (fixed) return '你改过 ' + fixed + ' 处，听你的';
+  if (p.look === 'failed') return '没细看成，请自己核一下';
+  if (p.look === 'done' && p.found) return '细看后补改了 ' + p.found + ' 处';
+  return 'AI 也会看走眼，你说了算';
+}
 /** 还要看的：不是对的，也还没弄懂 */
 function open(i) { return i.verdict !== 'correct' && !i.done; }

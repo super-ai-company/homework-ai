@@ -136,7 +136,7 @@ public class Worker {
     private void settle(Object id) {
         if (db.update("UPDATE hw_page SET status='done' WHERE id=? AND status='explaining'", id) != 1) return;
         db.update("UPDATE hw_item SET verdict='unsure',ai_verdict='unsure' WHERE page_id=? AND verdict='wrong' AND cause='' AND user_fixed=0", id);
-        collectMistakes(id);
+        homeworks.collectMistakes(id);
     }
 
     /** 上下两半的结果汇到一起：重叠带去重，编号错开，任一半发现照片是歪的就都停下。 */
@@ -176,11 +176,11 @@ public class Worker {
     }
 
     /** 两个框指的是不是同一处：中心落在对方框里，或重叠过半。 */
-    static boolean samePlace(int[] a, int[] b) {
+    static boolean samePlace(int[] a, int[] b) { return overlap(a, b) > .5; }
+    /** 重叠的部分占小的那个框的几成 */
+    static double overlap(int[] a, int[] b) {
         int w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
-        if (w <= 0 || h <= 0) return false;
-        int small = Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
-        return w * h * 2 > small;
+        return w <= 0 || h <= 0 ? 0 : (double) w * h / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
     }
 
     /** @return 是否要继续复核、写讲解 */
@@ -207,7 +207,7 @@ public class Worker {
         }
         page.put("essay", s.essay || s.items.stream().anyMatch(i -> i.kind().equals("essay")));
         boolean more = s.trouble > 0 || Boolean.TRUE.equals(page.get("essay"));
-        db.update("UPDATE hw_page SET status=?,explained=?,graded_at=NOW(),claimed_at=NOW(3),review=IF(?,JSON_OBJECT(),NULL) WHERE id=?", more ? "explaining" : "done", !more, page.get("essay"), id);
+        db.update("UPDATE hw_page SET status=?,explained=?,graded_at=NOW(),claimed_at=NOW(3),review=IF(?,JSON_OBJECT(),NULL),recheck=?,recheck_at=NOW(3),found=0 WHERE id=?", more ? "explaining" : "done", !more, page.get("essay"), grader.twoPass() ? 1 : 0, id);
         return more;
     }
 
@@ -216,10 +216,10 @@ public class Worker {
         db.update("DELETE FROM hw_item WHERE page_id=?", s.id); // 重来时清掉上次批了一半的
         page.remove("headed");
         int grade = Db.i(page.get("grade"));
-        var bottom = halves.submit(() -> grader.grade(img, grade, Grader.Half.BOTTOM, s.id, h -> s.head(Grader.Half.BOTTOM, h, mayRotate), i -> s.add(Grader.Half.BOTTOM, i)));
+        var bottom = halves.submit(() -> grader.grade(img, grade, Grader.Half.BOTTOM, s.id, false, h -> s.head(Grader.Half.BOTTOM, h, mayRotate), i -> s.add(Grader.Half.BOTTOM, i)));
         RuntimeException top = null;
         try {
-            grader.grade(img, grade, Grader.Half.TOP, s.id, h -> s.head(Grader.Half.TOP, h, mayRotate), i -> s.add(Grader.Half.TOP, i));
+            grader.grade(img, grade, Grader.Half.TOP, s.id, false, h -> s.head(Grader.Half.TOP, h, mayRotate), i -> s.add(Grader.Half.TOP, i));
         } catch (RuntimeException e) {
             top = e;
         }
@@ -251,7 +251,7 @@ public class Worker {
                 batch.put(Db.i(r.get("seq")), r);
                 in.add(Homeworks.toItem(r));
             }
-            for (Grader.Explain e : grader.explain(img, grade, subject, in, id, 120)) {
+            for (Grader.Explain e : grader.explain(img, grade, subject, in, id, 120, false)) {
                 var r = batch.get(e.seq());
                 if (r == null) continue;
                 String first = Db.s(r.get("verdict")), v = Grader.merge(first, e.verdict());
@@ -262,16 +262,16 @@ public class Worker {
             }
         }
         // 初批说错、复核说对：再独立看第三次（没写的不参与，免得把漏填的说成对），两次都说对就算对；只会替孩子翻案，不会加判错
-        for (int from = 0; from < disputed.size(); from += EXPLAIN_BATCH) for (Grader.Explain e : grader.explain(img, grade, subject, disputed.subList(from, Math.min(disputed.size(), from + EXPLAIN_BATCH)), id, 90))
+        for (int from = 0; from < disputed.size(); from += EXPLAIN_BATCH) for (Grader.Explain e : grader.explain(img, grade, subject, disputed.subList(from, Math.min(disputed.size(), from + EXPLAIN_BATCH)), id, 90, false))
             if (e.verdict().equals("correct")) db.update("UPDATE hw_item SET verdict='correct',ai_verdict='correct' WHERE page_id=? AND seq=? AND user_fixed=0 AND verdict='unsure'", id, e.seq());
-        collectMistakes(id);
+        homeworks.collectMistakes(id);
         db.update("UPDATE hw_page SET status='done',explained=1 WHERE id=? AND status='explaining'", id);
     }
 
     /** 作文：每一处错都要有两次独立的意见才圈；核实不了的直接去掉。点评存在页面上。 */
     private void essay(long id, byte[] img, int grade, String subject) {
         var rows = db.list("SELECT * FROM hw_item WHERE page_id=? AND kind='essay' AND cause='' ORDER BY seq", id);
-        Grader.Essay e = grader.essay(img, grade, subject, rows.stream().map(Homeworks::toItem).toList(), id);
+        Grader.Essay e = grader.essay(img, grade, subject, rows.stream().map(Homeworks::toItem).toList(), id, false);
         for (var r : rows) {
             var hit = find(e, Db.i(r.get("seq")));
             if (hit == null || !hit.ok()) db.update("DELETE FROM hw_item WHERE id=? AND user_fixed=0", r.get("id"));
@@ -285,7 +285,7 @@ public class Worker {
         if (more.isEmpty()) return;
         Grader.Essay check;
         try {
-            check = grader.essay(img, grade, subject, more, id);
+            check = grader.essay(img, grade, subject, more, id, false);
         } catch (AiException x) {
             return; // 补充项核实不了就不加，已有结果照常给
         }
@@ -298,12 +298,6 @@ public class Worker {
     }
 
     private static Grader.EssayItem find(Grader.Essay e, int seq) { return e.items().stream().filter(x -> x.seq() == seq).findFirst().orElse(null); }
-
-    /** 二次核对后仍是错的才进错题本。 */
-    private void collectMistakes(Object id) {
-        db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) SELECT i.user_id,h.child_id,i.id,p.subject,i.knowledge "
-                + "FROM hw_item i JOIN hw_homework h ON h.id=i.homework_id JOIN hw_page p ON p.id=i.page_id WHERE i.page_id=? AND i.verdict='wrong'", id);
-    }
 
     /** 每天清理：过期登录态、一天没提交的草稿、超过保存期的作业。 */
     @Scheduled(cron = "0 20 4 * * *")

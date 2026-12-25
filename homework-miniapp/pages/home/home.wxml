@@ -41,6 +41,7 @@
       <view class="sub">{{item.subject}}{{item.subject ? ' · ' : ''}}{{item.when}}{{item.pages > 1 ? ' · ' + item.pages + ' 页' : ''}}{{item.bad && item.state !== 'failed' ? ' · ' + item.bad + ' 页没批成' : ''}}</view>
     </view>
     <text wx:if="{{item.state === 'busy'}}" class="tag tag-checking">批改中</text>
+    <text wx:elif="{{item.state === 'looking'}}" class="tag tag-checking">再细看中</text>
     <text wx:elif="{{item.state === 'failed'}}" class="tag tag-unsure">没批成</text>
     <text wx:elif="{{item.state === 'perfect'}}" class="tag tag-correct">全对</text>
     <text wx:elif="{{item.state === 'settled'}}" class="tag tag-correct">都弄懂了</text>
