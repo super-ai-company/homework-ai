@@ -10,4 +10,5 @@ d, app, api = sys.argv[1:]
 p = d + "/project.config.json"; j = json.load(open(p)); j["appid"] = app; json.dump(j, open(p, "w"), ensure_ascii=False)
 p = d + "/utils/config.js"; s = open(p).read(); s = s.replace("http://127.0.0.1:19130'", api + "'").replace("https://homework.example.com", api).replace("trialKey: 'dev'", "trialKey: '%s'" % os.environ["K"]); open(p, "w").write(s)
 P
+cd "$OUT"; OUT=$PWD # 微信的工具会在当前目录留空文件夹，别留在仓库里
 ~/LocalEnv/bin/agent-control credential pipe "wechat-ci-$APP" -- "$(command -v node)" /Volumes/M2USB/dev/wx-miniprogram-base/wxci.mjs preview "$OUT/mini" 1.0.0 "红勾勾预览"
