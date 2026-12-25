@@ -114,21 +114,19 @@ public class SecondLook {
         return p == null ? "" : Db.s(p.get("status"));
     }
 
-    /** 和第一遍一样分上下两半，但先不入库。 */
-    private List<Grader.Item> grade(byte[] img, int grade, long id) throws InterruptedException {
-        List<Grader.Item> all = Collections.synchronizedList(new ArrayList<>());
-        var bottom = halves.submit(() -> grader.grade(img, grade, Grader.Half.BOTTOM, id, true, h -> h.photo().equals("ok"), all::add));
+    /** 和第一遍一样分上下两半，但先不入库；[0] 上半，[1] 下半。 */
+    private List<List<Grader.Item>> grade(byte[] img, int grade, long id) throws InterruptedException {
+        List<Grader.Item> up = new ArrayList<>(), low = Collections.synchronizedList(new ArrayList<>());
+        var bottom = halves.submit(() -> grader.grade(img, grade, Grader.Half.BOTTOM, id, true, h -> h.photo().equals("ok"), low::add));
         try {
-            grader.grade(img, grade, Grader.Half.TOP, id, true, h -> h.photo().equals("ok"), all::add);
+            grader.grade(img, grade, Grader.Half.TOP, id, true, h -> h.photo().equals("ok"), up::add);
             bottom.get();
         } catch (ExecutionException e) {
             throw e.getCause() instanceof RuntimeException r ? r : new IllegalStateException(e.getCause());
         } finally {
             bottom.cancel(true);
         }
-        List<Grader.Item> out = new ArrayList<>();
-        for (var i : all) if (out.stream().noneMatch(o -> Worker.samePlace(o.box(), i.box()))) out.add(i);
-        return out;
+        return List.of(up, low);
     }
 
     private record Doubt(Grader.Item seen, Map<String, Object> row) {
@@ -141,12 +139,14 @@ public class SecondLook {
     }
 
     /** @return 补上或改了几处（只多打几个勾的不算） */
-    private int merge(Map<String, Object> page, byte[] img, List<Grader.Item> seen) {
+    private int merge(Map<String, Object> page, byte[] img, List<List<Grader.Item>> halves) {
         long id = Db.num(page.get("id"));
         int grade = Db.i(page.get("grade")), n = 0;
         String subject = Db.s(page.get("subject"));
         var rows = rows(id);
-        var pairs = pair(seen, rows.stream().map(Homeworks::toItem).toList());
+        var first = rows.stream().map(Homeworks::toItem).toList();
+        var seen = Places.join(Places.calibrate(halves.get(0), first), Places.calibrate(halves.get(1), first));
+        var pairs = Places.pair(seen, first);
         List<Doubt> doubts = new ArrayList<>();
         List<Grader.Item> words = new ArrayList<>();
         for (int k = 0; k < seen.size(); k++) {
@@ -156,13 +156,13 @@ public class SecondLook {
             if (row == null) {
                 if (essay) words.add(s);
                 else if (!s.verdict().equals("correct")) doubts.add(new Doubt(s, null));
-                else if (rows.stream().noneMatch(r -> Worker.samePlace(s.box(), Homeworks.toItem(r).box()))) insert(id, s, "correct", null);
+                else if (rows.stream().noneMatch(r -> Places.same(s.box(), Homeworks.toItem(r).box()))) insert(id, s, "correct", null);
                 continue;
             }
             String now = Db.s(row.get("verdict"));
             if (Db.b(row.get("touched")) || essay || !Db.s(row.get("kind")).isEmpty()) continue;
-            if (now.equals(s.verdict())) { // 结论一样；第一遍圈偏了的，挪到细看的位置（一大一小套着的是分法不同，不动）
-                if (Worker.overlap(s.box(), Homeworks.toItem(row).box()) < .5) db.update("UPDATE hw_item SET x0=?,y0=?,x1=?,y1=? WHERE id=? AND user_fixed=0", s.box()[0], s.box()[1], s.box()[2], s.box()[3], row.get("id"));
+            if (now.equals(s.verdict())) { // 结论一样；第一遍圈偏了的，挪到细看的位置
+                if (Places.off(s, Homeworks.toItem(row))) db.update("UPDATE hw_item SET x0=?,y0=?,x1=?,y1=? WHERE id=? AND user_fixed=0", s.box()[0], s.box()[1], s.box()[2], s.box()[3], row.get("id"));
             } else if (!s.verdict().equals("unsure") || now.equals("correct")) doubts.add(new Doubt(s, row));
         }
         for (int from = 0; from < doubts.size(); from += BATCH) n += settle(id, img, grade, subject, doubts.subList(from, Math.min(doubts.size(), from + BATCH)));
@@ -208,7 +208,7 @@ public class SecondLook {
 
     private boolean insert(long id, Grader.Item s, String verdict, Grader.Explain e) {
         // 核对的这会儿，家长可能已经自己补了
-        if (rows(id).stream().anyMatch(r -> "none".equals(r.get("aiVerdict")) && close(s.box(), Homeworks.toItem(r).box(), 0, 0))) return false;
+        if (rows(id).stream().anyMatch(r -> "none".equals(r.get("aiVerdict")) && Places.close(s.box(), Homeworks.toItem(r).box(), 0, 0))) return false;
         boolean blank = verdict.equals("blank");
         String student = blank ? "" : e == null || e.student().isEmpty() ? s.student() : e.student(), answer = e == null || e.answer().isEmpty() ? s.answer() : e.answer();
         long seq = Math.max(Homeworks.LATE_SEQ, db.count("SELECT COALESCE(MAX(seq),0)+1 FROM hw_item WHERE page_id=? AND seq<900", id));
@@ -221,7 +221,7 @@ public class SecondLook {
     private boolean change(Doubt d, String verdict, Grader.Explain e) {
         var row = d.row();
         Grader.Item old = Homeworks.toItem(row), s = d.seen(), use = d.now().equals("correct") ? s : old; // 原来打勾的，换成细看读到的内容和位置
-        int[] b = use == s || Worker.overlap(old.box(), s.box()) < .5 ? s.box() : old.box();
+        int[] b = use == s || Places.off(old, s) ? s.box() : old.box();
         boolean blank = verdict.equals("blank");
         String student = blank ? "" : e.student().isEmpty() ? use.student() : e.student(), answer = blank ? "" : e.answer().isEmpty() ? use.answer() : e.answer();
         if (db.update("UPDATE hw_item SET verdict=?,ai_verdict=?,stem=?,student=?,answer=?,x0=?,y0=?,x1=?,y1=?,note=?,error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=? AND user_fixed=0 AND settled=0 AND verdict=? AND NOT EXISTS(SELECT 1 FROM hw_mistake k WHERE k.item_id=hw_item.id AND k.mastered=1)",
@@ -234,7 +234,7 @@ public class SecondLook {
     private int essay(long id, byte[] img, int grade, String subject, List<Grader.Item> words) {
         var kept = rows(id).stream().map(Homeworks::toItem).toList();
         List<Grader.Item> more = new ArrayList<>();
-        for (var w : words) if (more.size() < 20 && kept.stream().noneMatch(k -> Worker.samePlace(k.box(), w.box()) || k.student().contains(w.student()) || !k.student().isEmpty() && w.student().contains(k.student())))
+        for (var w : words) if (more.size() < 20 && kept.stream().noneMatch(k -> Places.same(k.box(), w.box()) || k.student().contains(w.student()) || !k.student().isEmpty() && w.student().contains(k.student())))
             more.add(new Grader.Item(more.size() + 1, "作文", w.stem(), w.student(), w.answer(), "wrong", w.box(), "", "essay"));
         if (more.isEmpty()) return 0;
         int n = 0;
@@ -250,35 +250,5 @@ public class SecondLook {
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
-    }
-
-    // ------------------------------------------------------------ 两遍的结果怎么对上
-
-    /** 两遍里说的是不是同一处：先看位置，圈偏了的再看题目和字。一处只对一处，像的先配。返回 b 里的下标。 */
-    static Map<Integer, Integer> pair(List<Grader.Item> a, List<Grader.Item> b) {
-        record Hit(int i, int j, double like) {}
-        List<Hit> hits = new ArrayList<>();
-        for (int i = 0; i < a.size(); i++) for (int j = 0; j < b.size(); j++) {
-            double like = alike(a.get(i), b.get(j));
-            if (like > 0) hits.add(new Hit(i, j, like));
-        }
-        hits.sort((x, y) -> Double.compare(y.like(), x.like()));
-        Map<Integer, Integer> out = new HashMap<>();
-        for (Hit h : hits) if (!out.containsKey(h.i()) && !out.containsValue(h.j())) out.put(h.i(), h.j());
-        return out;
-    }
-
-    private static double alike(Grader.Item a, Grader.Item b) {
-        double o = Worker.overlap(a.box(), b.box());
-        boolean stem = same(a.stem(), b.stem()), hand = same(a.student(), b.student());
-        if (o > .5) return o + (stem ? .5 : 0) + (hand ? .3 : 0);
-        return (stem || hand && same(a.no(), b.no())) && close(a.box(), b.box(), 60, 25) ? .3 + o / 2 + (hand ? .1 : 0) : 0;
-    }
-    private static boolean close(int[] a, int[] b, int dx, int dy) {
-        return Math.max(a[0], b[0]) - Math.min(a[2], b[2]) < dx && Math.max(a[1], b[1]) - Math.min(a[3], b[3]) < dy;
-    }
-    private static boolean same(String a, String b) {
-        String x = a.replaceAll("[\\s\\p{Punct}，。、；：？！（）＝＿“”‘’]", ""), y = b.replaceAll("[\\s\\p{Punct}，。、；：？！（）＝＿“”‘’]", "");
-        return !x.isEmpty() && x.equals(y);
     }
 }

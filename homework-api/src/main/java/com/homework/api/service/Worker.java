@@ -166,21 +166,13 @@ public class Worker {
         }
 
         synchronized void add(Grader.Half half, Grader.Item i) {
-            if (rotate != 0 || items.stream().anyMatch(o -> samePlace(o.box(), i.box()))) return;
+            if (rotate != 0 || items.stream().anyMatch(o -> Places.same(o.box(), i.box()))) return;
             items.add(i);
             // 用户中途删了作业：页面行没了，插入 0 行，后面的更新也都落空
             db.update("INSERT INTO hw_item(page_id,homework_id,user_id,seq,no,stem,student,answer,verdict,ai_verdict,x0,y0,x1,y1,note,kind) SELECT id,homework_id,user_id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM hw_page WHERE id=?",
                     i.seq() + (half == Grader.Half.TOP ? 0 : 500), i.no(), i.stem(), i.student(), i.answer(), i.verdict(), i.verdict(), i.box()[0], i.box()[1], i.box()[2], i.box()[3], i.note(), i.kind(), id);
             if (!i.verdict().equals("correct")) trouble++;
         }
-    }
-
-    /** 两个框指的是不是同一处：中心落在对方框里，或重叠过半。 */
-    static boolean samePlace(int[] a, int[] b) { return overlap(a, b) > .5; }
-    /** 重叠的部分占小的那个框的几成 */
-    static double overlap(int[] a, int[] b) {
-        int w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
-        return w <= 0 || h <= 0 ? 0 : (double) w * h / Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
     }
 
     /** @return 是否要继续复核、写讲解 */
@@ -281,7 +273,7 @@ public class Worker {
         // 复核时新发现的错字，也要再核实一次
         var kept = db.list("SELECT x0,y0,x1,y1,student FROM hw_item WHERE page_id=? AND kind='essay'", id);
         var more = e.more().stream().filter(m -> kept.stream().noneMatch(k -> Db.s(k.get("student")).contains(m.student()) || m.student().contains(Db.s(k.get("student")))
-                || samePlace(m.box(), new int[]{Db.i(k.get("x0")), Db.i(k.get("y0")), Db.i(k.get("x1")), Db.i(k.get("y1"))}))).toList();
+                || Places.same(m.box(), new int[]{Db.i(k.get("x0")), Db.i(k.get("y0")), Db.i(k.get("x1")), Db.i(k.get("y1"))}))).toList();
         if (more.isEmpty()) return;
         Grader.Essay check;
         try {
