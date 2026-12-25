@@ -11,7 +11,10 @@ page { background: #fff; }
 .val { font-size: 36rpx; font-weight: 600; line-height: 1.4; margin-top: 4rpx; word-break: break-word; }
 .bad { color: var(--ink-2); text-decoration: line-through; text-decoration-color: var(--red); text-decoration-thickness: 4rpx; }
 .good { color: var(--red); }
+.edit { display: flex; align-items: center; justify-content: flex-end; min-height: 88rpx; font-size: 28rpx; color: var(--ink-2); }
+.nib { width: 36rpx; height: 36rpx; margin-right: 8rpx; background: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2048%2048'%3E%3Cpath%20d='M8%2040l3-11L33%207l8%208-22%2022z'%20fill='%23D9281E'/%3E%3Cpath%20d='M8%2040l3-11%208%208z'%20fill='%231E2B3A'/%3E%3C/svg%3E") center / contain no-repeat; }
 .sec { margin-top: 44rpx; }
+.edit + .sec, .edit + .ask { margin-top: 12rpx; }
 .sec-h { display: flex; align-items: center; font-size: 34rpx; font-weight: 600; margin-bottom: 14rpx; }
 .kind { margin-left: 18rpx; font-size: 26rpx; font-weight: 400; color: var(--ink-3); }
 .body { font-size: 32rpx; line-height: 1.7; }

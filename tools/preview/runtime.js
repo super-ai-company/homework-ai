@@ -75,11 +75,11 @@
     el.__key = v.key; el.classList.add('wx-' + v.n);
     if (comp) mount(el, comp, v);
     if (v.n === 'image') { const im = document.createElement('img'); im.__skip = true; el.append(im); im.onload = () => { if (el.__v.at.mode === 'widthFix') { im.style.height = 'auto'; el.style.height = im.getBoundingClientRect().height + 'px'; } fire(el, 'load', { width: im.naturalWidth, height: im.naturalHeight }); }; im.onerror = () => fire(el, 'error', {}); }
-    el.addEventListener('click', (e) => { const h = el.__v.on.tap; if (!h || e.__stop) return; if (h[1]) e.__stop = true; fire(el, 'tap', {}); });
+    el.addEventListener('click', (e) => { const h = el.__v.on.tap; if (!h || e.__stop) return; if (h[1]) e.__stop = true; fire(el, 'tap', { x: e.pageX, y: e.pageY }, [{ clientX: e.clientX, clientY: e.clientY }]); });
     el.addEventListener('input', () => fire(el, 'input', { value: el.value }));
     return el;
   }
-  function fire(el, name, detail) { const h = el.__v.on[name]; if (!h) return; const ds = {}; for (const k in el.__v.at) if (k.startsWith('data-')) ds[camel(k.slice(5))] = el.__v.at[k]; el.__v.inst.call(h[0], { type: name, detail, currentTarget: { dataset: ds }, target: { dataset: ds } }); }
+  function fire(el, name, detail, changedTouches) { const h = el.__v.on[name]; if (!h) return; const ds = {}; for (const k in el.__v.at) if (k.startsWith('data-')) ds[camel(k.slice(5))] = el.__v.at[k]; el.__v.inst.call(h[0], { type: name, detail, changedTouches, currentTarget: { dataset: ds }, target: { dataset: ds } }); }
   function update(el, v) {
     const p = el.__v; el.__v = v; const a = v.at;
     if (el.__comp) { el.__comp.props(a); return; }
@@ -95,6 +95,7 @@
     const tree = cache[base] ||= parse(files[base + '.wxml']); let queued = false;
     const inst = Object.assign({}, def, def.methods || {}, { using, json, data: JSON.parse(JSON.stringify(def.data || {})),
       setData(patchObj, cb) { for (const k in patchObj) { const path = k.replace(/\[(\d+)\]/g, '.$1').split('.'); let o = inst.data; path.slice(0, -1).forEach((x) => { o = o[x]; }); o[path.at(-1)] = patchObj[k]; } if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; inst.render(); cb && cb(); }); } },
+      createSelectorQuery() { let el, cb; const q = { select(s) { el = root.querySelector(s); return q; }, boundingClientRect(f) { cb = f; return q; }, exec() { setTimeout(() => cb(el && el.getBoundingClientRect())); } }; return q; },
       call(n, e) { inst[n](e); }, render() { patch(root, vnodes(tree, scope({ ...inst.data }), inst)); } });
     return inst;
   }

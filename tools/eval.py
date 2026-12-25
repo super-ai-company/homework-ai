@@ -12,6 +12,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("base", nargs="?", default="http://127.0.0.1:19130")
 ap.add_argument("--all", action="store_true", help="判对的也列出来")
 ap.add_argument("--only", default="", help="只测哪几张，逗号分隔")
+ap.add_argument("--out", default="", help="把批改图和逐题结果存到这个目录")
 A = ap.parse_args()
 BASE = A.base.rstrip("/")
 LOCAL = BASE.startswith(("http://127.0.0.1", "http://localhost"))
@@ -35,6 +36,14 @@ def upload(token, hid, no, file):
     raw = (f'--{b}\r\nContent-Disposition: form-data; name="pageNo"\r\n\r\n{no}\r\n--{b}\r\nContent-Disposition: form-data; name="file"; filename="a.jpg"\r\n'
            f'Content-Type: image/jpeg\r\n\r\n').encode() + file.read_bytes() + f"\r\n--{b}--\r\n".encode()
     call("POST", f"/homeworks/{hid}/pages", token=token, raw=raw, ctype=f"multipart/form-data; boundary={b}")
+
+
+def save(token, name, p):
+    d = Path(A.out); d.mkdir(parents=True, exist_ok=True)
+    (d / f"{name}.json").write_text(json.dumps(p, ensure_ascii=False, indent=1))
+    if p["status"] != "done": return
+    url = call("GET", f"/pages/{p['id']}/export", token=token)["url"]
+    with urllib.request.urlopen(url if url.startswith("http") else BASE + url, timeout=60) as r: (d / f"{name}.jpg").write_bytes(r.read())
 
 
 def iou(a, b):
@@ -63,8 +72,9 @@ def main():
             if p["status"] in ("explaining", "done") and shown is None: shown = time.time() - t
             if p["status"] in ("done", "failed"): break
             time.sleep(1)
-        items = p["items"]
-        print(f"== {f.stem}: {p['status']} {p['errorCode']} 第一笔 {first or 0:.0f}s 出对错 {shown or 0:.0f}s 讲解完 {time.time() - t:.0f}s 共 {len(items)} 处 讲解={p['explained']}")
+        items = p["items"]; used = time.time() - t
+        if A.out: save(token, f.stem, p)
+        print(f"== {f.stem}: {p['status']} {p['errorCode']} 第一笔 {first or 0:.0f}s 出对错 {shown or 0:.0f}s 讲解完 {used:.0f}s 共 {len(items)} 处 讲解={p['explained']}")
         if "expect" in meta:  # 真卷：不逐空对答案，只看有没有冤枉和漏报
             for e in meta["expect"]:
                 n = sum(i["verdict"] in e["verdict"] and i["y0"] >= e["y"][0] and i["y1"] <= e["y"][1] for i in items)

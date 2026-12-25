@@ -39,12 +39,24 @@ public class AiClient {
     private final AtomicInteger failures = new AtomicInteger();
     private final AtomicLong openUntil = new AtomicLong();
     private final java.util.concurrent.Semaphore gate;
+    private final Map<String, Object> extra;
 
     public AiClient(AppProps props, ObjectMapper mapper, Db db) {
         this.props = props;
         this.mapper = mapper;
         this.db = db;
         this.gate = new java.util.concurrent.Semaphore(Math.max(1, props.aiMaxConcurrent), true);
+        this.extra = extra(props.aiExtraBody);
+    }
+
+    /** 写错了就别启动：悄悄忽略的话，跑的就不是评测过的那套参数。 */
+    private Map<String, Object> extra(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return mapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {});
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("homework.ai.extra-body 不是合法的 JSON 对象");
+        }
     }
 
     /** 连续失败的保护期内先别派新任务，免得一批页面瞬间全失败。 */
@@ -257,6 +269,7 @@ public class AiClient {
         body.put("model", model);
         body.put("messages", List.of(Map.of("role", "user", "content", content)));
         body.put("max_tokens", maxTokens);
+        body.putAll(extra);
         if (stream) {
             body.put("stream", true);
             body.put("stream_options", Map.of("include_usage", true));

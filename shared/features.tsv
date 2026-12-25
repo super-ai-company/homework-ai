@@ -11,7 +11,11 @@ B5	把批改图发给老师	miniapp	done	-	家长端功能
 C1	错在哪、先想一想、分步讲解	miniapp	done	-	家长端功能
 C2	没写的题只给提示不给答案	miniapp	done	-	家长端功能
 C3	再练一道同类题	miniapp	done	-	家长端功能
-D1	一键改判；后台能看到并处理	all	done	done	
+D1	在照片上直接改：对、错、没写、去掉记号；后台能看到并处理	all	done	done	
+D3	AI 漏批的，点一下补一处；后台能看到漏了多少	all	done	done	
+D4	孩子写的、正确答案认错了能改字；后台能看到改了什么	all	done	done	
+D5	改完以家长的为准，讲解照着重写；AI 不同意会说明，不编造错误	miniapp	done	-	家长端功能
+D6	AI 没批成的页，家长能自己批	miniapp	done	-	家长端功能
 D2	意见反馈；后台能看到并处理	all	done	done	
 E1	错题本：按学科和知识点筛，会了就划掉	miniapp	done	-	家长端功能
 E2	打印重练卷（A4 PDF，答案另起一页）	miniapp	done	-	家长端功能

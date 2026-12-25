@@ -1,0 +1,28 @@
+.mask { position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 900; background: rgba(30, 43, 58, .46); animation: fade .18s ease-out both; }
+.panel { position: absolute; left: 0; right: 0; bottom: 0; padding: 32rpx 32rpx calc(8rpx + env(safe-area-inset-bottom)); background: var(--paper); border-radius: 24rpx 24rpx 0 0; animation: up .26s cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes up { from { transform: translateY(100%); } }
+.pic { border-radius: 12rpx; overflow: hidden; }
+.t { margin: 26rpx 0 18rpx; font-size: 36rpx; font-weight: 600; line-height: 1.4; }
+.vs { display: flex; margin-bottom: 20rpx; }
+.v { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 108rpx; border-radius: 12rpx; background: var(--sheet); box-shadow: inset 0 0 0 2rpx var(--line); font-size: 34rpx; font-weight: 600; }
+.v + .v { margin-left: 16rpx; }
+.on-correct { color: var(--green); background: var(--green-wash); box-shadow: inset 0 0 0 4rpx var(--green); }
+.on-wrong { color: var(--red-press); background: var(--red-wash); box-shadow: inset 0 0 0 4rpx var(--red); }
+.on-blank { color: var(--blue); background: var(--blue-wash); box-shadow: inset 0 0 0 4rpx var(--blue); }
+.hold { opacity: .72; }
+/* 按钮上的记号和照片上的一样 */
+.i { flex: none; width: 46rpx; height: 46rpx; margin-right: 14rpx; background-position: center; background-size: contain; background-repeat: no-repeat; }
+.i-correct, .i-skip { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2060%2060'%3E%3Cpath%20d='M7%2031C12%2034%2018%2041%2022%2049C29%2032%2041%2015%2056%205C44%2019%2032%2036%2024%2056C23%2058%2020%2058%2019%2056C16%2048%2011%2039%207%2031Z'%20fill='%23D9281E'/%3E%3C/svg%3E"); }
+.i-wrong { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20160'%3E%3Cpath%20transform='translate(0%2024)%20scale(1%201.12)'%20d='M120%208C60%202%2010%2020%208%2050C6%2084%2070%2096%20120%2092C170%2088%20196%2068%20192%2044C188%2016%20130%204%2084%2014'%20fill='none'%20stroke='%23D9281E'%20stroke-width='16'%20stroke-linecap='round'/%3E%3C/svg%3E"); }
+.i-blank { height: 34rpx; border: 4rpx dashed var(--blue); border-radius: 6rpx; }
+.f { display: flex; align-items: center; margin-bottom: 14rpx; padding: 0 24rpx; border-radius: 12rpx; background: var(--sheet); }
+.lab { flex: none; width: 136rpx; font-size: 28rpx; color: var(--ink-2); }
+.in { flex: 1; min-width: 0; height: 100rpx; font-size: 34rpx; }
+.ph { color: var(--ink-3); font-size: 28rpx; }
+.btn { display: flex; align-items: center; justify-content: center; min-height: 96rpx; margin-top: 22rpx; border-radius: 48rpx; font-size: 32rpx; font-weight: 600; background: var(--red); color: var(--sheet); }
+.press { opacity: .82; }
+.row { display: flex; }
+.grow { flex: 1; }
+.link { padding: 24rpx 0; text-align: center; font-size: 28rpx; line-height: 44rpx; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .mask, .panel { animation: none; } }

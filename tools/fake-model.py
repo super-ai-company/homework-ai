@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """假模型：按剧本回答，用来测批改流程，不花钱、结果固定。python3 tools/fake-model.py（端口 19133）
-POST /plan 设剧本：{"top": 步骤列表, "bottom": …, "explain": …, "essay": …, "practice": …}，每次请求取下一步，最后一步一直用。
+POST /plan 设剧本：{"top": 步骤列表, "bottom": …, "explain": …, "essay": …, "practice": …, "fixed": …}，每次请求取下一步，最后一步一直用。
 一步 = {"json": 对象} | {"raw": "残缺文本"} | {"http": 500}，可加 "delay": 秒、"model": 冒充别的模型名、"drop": true（不回应直接断开）。GET /log 看各类请求次数。
 """
 import http.server, json, threading, time
@@ -9,7 +9,7 @@ PLAN, LOG, LOCK = {}, {}, threading.Lock()
 
 
 def kind(t):
-    for k, w in (("top", "上半部分的（按"), ("bottom", "下半部分的（按"), ("explain", "待核对的作答点"), ("essay", "待核实的"), ("practice", "再练一次")):
+    for k, w in (("fixed", "家长已经亲眼看过"), ("top", "上半部分的（按"), ("bottom", "下半部分的（按"), ("explain", "待核对的作答点"), ("essay", "待核实的"), ("practice", "再练一次")):
         if w in t: return k
     return "?"
 

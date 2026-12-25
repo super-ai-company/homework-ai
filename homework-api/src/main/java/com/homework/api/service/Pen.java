@@ -7,6 +7,8 @@ import org.springframework.stereotype.Component;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Path2D;
+import java.awt.image.Raster;
+import java.awt.image.WritableRaster;
 import java.io.File;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +19,18 @@ import java.util.regex.Pattern;
 @Component
 public class Pen {
     static final Color RED = new Color(0xD9281E), INK = new Color(0x1E2B3A), INK2 = new Color(0x51606F), LINE = new Color(0xCFE3D8);
-    private static final Color BLUE = new Color(0x2F66AD), AMBER = new Color(0xC77400), MARKER = new Color(0xFF, 0xE3, 0x6E, 90);
+    private static final Color BLUE = new Color(0x2F66AD), AMBER = new Color(0xC77400), MARKER = new Color(0xFFE36E);
+    /** 荧光笔正片叠底，底下的字迹不会被冲淡；和小程序的 mix-blend-mode: multiply 一致 */
+    private static final Composite MULTIPLY = (sm, dm, hints) -> new CompositeContext() {
+        public void dispose() { }
+        public void compose(Raster src, Raster in, WritableRaster out) {
+            for (int y = 0, h = Math.min(src.getHeight(), in.getHeight()); y < h; y++) for (int x = 0, w = Math.min(src.getWidth(), in.getWidth()); x < w; x++) {
+                int a = sm.getRGB(src.getDataElements(src.getMinX() + x, src.getMinY() + y, null)), b = dm.getRGB(in.getDataElements(in.getMinX() + x, in.getMinY() + y, null)), c = 0xFF;
+                for (int k = 16; k >= 0; k -= 8) c = c << 8 | (a >> k & 0xFF) * (b >> k & 0xFF) / 0xFF;
+                out.setDataElements(out.getMinX() + x, out.getMinY() + y, dm.getDataElements(c, null));
+            }
+        }
+    };
     private static final Shape[] TICKS = {path("M7 31C12 34 18 41 22 49C29 32 41 15 56 5C44 19 32 36 24 56C23 58 20 58 19 56C16 48 11 39 7 31Z"),
             path("M6 28C12 32 17 38 21 47C30 29 42 17 57 9C45 21 31 37 23 55C22 57 19 57 18 55C15 46 11 36 6 28Z")};
     private static final Shape[] RINGS = {path("M120 8C60 2 10 20 8 50C6 84 70 96 120 92C170 88 196 68 192 44C188 16 130 4 84 14"),
@@ -75,8 +88,11 @@ public class Pen {
                 continue;
             }
             if (v.equals("wrong")) {
-                g.setColor(MARKER);
+                Composite pen = g.getComposite();
+                g.setComposite(MULTIPLY);
+                g.setColor(thin(MARKER, done ? .22 : .55));
                 g.fill(new java.awt.geom.RoundRectangle2D.Double(l + rw * .04, t + rh * .12, rw * .92, rh * .76, 40 * u, 40 * u));
+                g.setComposite(pen);
             }
             g.setColor(v.equals("wrong") ? RED : AMBER);
             g.setStroke(new BasicStroke((float) (4 * u), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -103,6 +119,8 @@ public class Pen {
         a.scale(sx, sy);
         return a.createTransformedShape(s);
     }
+    /** 颜色兑白，a 是浓度 */
+    private static Color thin(Color c, double a) { return new Color((int) (255 - (255 - c.getRed()) * a), (int) (255 - (255 - c.getGreen()) * a), (int) (255 - (255 - c.getBlue()) * a)); }
     private static double clamp(double v, double a, double b) { return Math.max(a, Math.min(b, v)); }
     private static double n(Map<String, Object> m, String k) { return ((Number) m.get(k)).doubleValue(); }
 

@@ -28,9 +28,13 @@
     <view wx:if="{{perfect}}" class="cheer {{live ? 'cheer-w' : ''}}"></view>
     <view class="big" catchtap="zoom" aria-role="button"><text class="big-t">放大看</text></view>
   </view>
+  <view wx:if="{{!busy && page.status === 'done'}}" class="says">
+    <view class="grow sub">{{fixed ? '你改过 ' + fixed + ' 处，以你改的为准' : 'AI 也会看走眼，你说了算'}}</view>
+    <view class="says-b" bindtap="edit" hover-class="press" aria-role="button"><view class="nib"></view>批错了？改一下</view>
+  </view>
 
   <view class="wrap {{left && !busy ? 'above' : ''}}">
-    <view wx:if="{{page.status === 'failed'}}" class="acts"><view class="btn" bindtap="again" hover-class="press">重新拍</view><view wx:if="{{fail.retry}}" class="btn btn-line" bindtap="retry" hover-class="press">再批一次</view></view>
+    <view wx:if="{{page.status === 'failed'}}" class="acts"><view class="btn" bindtap="again" hover-class="press">重新拍</view><view wx:if="{{fail.retry}}" class="btn btn-line" bindtap="retry" hover-class="press">再批一次</view><view class="link" bindtap="edit" aria-role="button">不等 AI，我自己批</view></view>
     <view wx:if="{{page.review && !busy}}" class="review sheet">
       <view class="h2"><text class="hl">作文点评</text></view>
       <view class="rv-h">写得好的地方</view>
@@ -42,16 +46,16 @@
     <block wx:if="{{todo.length && !busy}}">
       <view class="row list-h"><view class="h2 grow">要看的 {{todo.length}} 处</view><view wx:if="{{done}}" class="sub">弄懂了 {{done}} 处</view></view>
       <view wx:for="{{todo}}" wx:key="id" id="it-{{item.id}}" class="it sheet {{item.done ? 'it-done' : ''}}" data-id="{{item.id}}" bindtap="open" hover-class="press" aria-role="button">
-        <view class="row"><text wx:if="{{item.done}}" class="tag tag-correct">{{item.verdict === 'blank' ? '补好了' : '会了'}}</text><text wx:else class="tag tag-{{item.verdict}}">{{item.tag}}</text><text class="no one grow">{{item.no}}</text><view class="chev"></view></view>
+        <view class="row"><text wx:if="{{item.done}}" class="tag tag-correct">{{item.verdict === 'blank' ? '补好了' : '会了'}}</text><text wx:else class="tag tag-{{item.verdict}}">{{item.tag}}</text><text class="no one grow">{{item.no}}</text><text wx:if="{{item.by}}" class="by">{{item.by}}</text><view class="chev"></view></view>
         <view class="stem two">{{item.stem}}</view>
-        <view wx:if="{{item.verdict !== 'blank'}}" class="ans"><text class="mine">{{item.student || '看不清'}}</text><text wx:if="{{item.verdict === 'wrong'}}" class="right">{{item.answer}}</text></view>
+        <view wx:if="{{item.verdict !== 'blank' && (item.student || !item.writing)}}" class="ans"><text class="mine">{{item.student || '看不清'}}</text><text wx:if="{{item.verdict === 'wrong' && item.answer}}" class="right">{{item.answer}}</text></view>
         <view wx:if="{{item.line && !item.done}}" class="line two">{{item.line}}</view>
       </view>
     </block>
     <view wx:if="{{!busy && !demo && page.status !== 'failed'}}" class="acts"><view class="btn btn-line" bindtap="send" hover-class="press" aria-role="button">{{sending ? '正在生成' : '把批改图发给老师'}}</view><view class="btn {{left ? 'btn-line' : ''}}" bindtap="again" hover-class="press" aria-role="button">再批一页</view></view>
     <view wx:if="{{demo}}" class="acts"><view class="btn btn-line" bindtap="mine" hover-class="press" aria-role="button">拍自己的作业</view></view>
     <view wx:else class="link" bindtap="del">删除这次作业</view>
-    <view class="ai-note">{{demo ? '示例里的字迹和题目是做出来的，不是真实孩子的作业' : '批改和讲解由 AI 生成，点照片上的记号可以改判'}}</view>
+    <view class="ai-note">{{demo ? '示例里的字迹和题目是做出来的，不是真实孩子的作业' : '批改和讲解由 AI 生成，仅供参考'}}</view>
   </view>
   <view wx:if="{{left && !busy && page.status !== 'failed'}}" class="foot"><view class="btn" bindtap="walk" hover-class="press" aria-role="button">{{done ? '接着看，还剩 ' + left + ' 处' : '一处一处看，共 ' + left + ' 处'}}</view></view>
 </block>
@@ -62,3 +66,12 @@
   </movable-view></movable-area>
   <view class="close" bindtap="zoom" aria-role="button">关闭</view>
 </view>
+
+<view wx:if="{{editing}}" class="viewer ed">
+  <view class="ed-h"><view class="ed-t">哪里批错了，点哪里</view><view class="ed-s">AI 漏掉的，点一下那个位置补上。双指可以放大</view></view>
+  <movable-area class="ed-area" scale-area><movable-view class="mv" direction="all" scale scale-min="1" scale-max="4" style="height: {{750 * ratio}}rpx">
+    <view id="sheet" class="ed-p" bindtap="poke"><image class="img" src="{{page.image}}" mode="scaleToFill" /><marks items="{{page.all}}" ratio="{{ratio}}" animate="{{inked}}" bind:pick="touch" /></view>
+  </movable-view></movable-area>
+  <view class="ed-f"><view class="btn" bindtap="editDone" hover-class="press" aria-role="button">{{fixed ? '改好了，一共 ' + fixed + ' 处' : '改好了'}}</view></view>
+</view>
+<fixer show="{{fixing}}" item="{{spot}}" pic="{{pic}}" saving="{{saving}}" bind:save="saveFix" bind:close="unaim" />

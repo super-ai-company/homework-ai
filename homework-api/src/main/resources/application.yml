@@ -36,6 +36,8 @@ homework:
     # 走网关时，网关可能悄悄换模型：填评测过的模型名（一部分即可，逗号隔开），应答的不在其中就算失败，宁可没批成也不批错
     expect-model: ${HOMEWORK_AI_EXPECT_MODEL:}
     text-model: ${HOMEWORK_AI_TEXT_MODEL:}
+    # 供应商自己的参数（JSON），原样并进请求体，如千问的 {"enable_thinking":false}
+    extra-body: ${HOMEWORK_AI_EXTRA_BODY:}
     # 同时发给模型的请求数上限（一页会同时批上下两半）
     max-concurrent: ${HOMEWORK_AI_MAX_CONCURRENT:6}
     # 线路抖动（5xx、限流、连不上、超时）时隔几秒再批，依次用完才算没批成

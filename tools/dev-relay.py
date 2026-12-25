@@ -1,11 +1,13 @@
 #!/opt/homebrew/bin/python3
-"""开发机专用：127.0.0.1:19131 → 内网 AI 网关，并从钥匙串补上密钥（应用本身不接触密钥）。
+"""开发机专用：127.0.0.1:19131 → 模型接口，并从钥匙串补上密钥（应用本身不接触密钥）。默认走内网 AI 网关。
 原因：macOS 不允许本机 Java 直接访问局域网；部署到服务器后不需要它。
+换一条线路：HOMEWORK_RELAY_UP=<接口地址，不带 /v1> HOMEWORK_RELAY_KEY=<钥匙串条目>/<账号>
 """
-import http.server, subprocess, urllib.error, urllib.request
+import http.server, os, subprocess, urllib.error, urllib.request
 
-UP = "http://192.168.1.84:18081"
-KEY = subprocess.run(["security", "find-generic-password", "-s", "xmanx-ai-gateway-vision", "-a", "xm-vision", "-w"],
+UP = os.environ.get("HOMEWORK_RELAY_UP") or "http://192.168.1.84:18081"
+ITEM, WHO = (os.environ.get("HOMEWORK_RELAY_KEY") or "xmanx-ai-gateway-vision/xm-vision").split("/")
+KEY = subprocess.run(["security", "find-generic-password", "-s", ITEM, "-a", WHO, "-w"],
                      capture_output=True, text=True, check=True).stdout.strip()
 
 

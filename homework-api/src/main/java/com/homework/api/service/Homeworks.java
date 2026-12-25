@@ -2,10 +2,14 @@ package com.homework.api.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.homework.api.ai.AiException;
+import com.homework.api.ai.Arithmetic;
 import com.homework.api.ai.Grader;
 import com.homework.api.common.ApiException;
 import com.homework.api.common.Db;
 import com.homework.api.config.AppProps;
+import jakarta.annotation.PreDestroy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,15 +21,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** 小程序业务。每个查询都带 user_id，查不到一律「不存在」，不暴露别人的数据是否存在。 */
 @Service
 public class Homeworks {
+    private static final Logger log = LoggerFactory.getLogger(Homeworks.class);
     public static final int MAX_PAGES = 6;
     private static final int MAX_CHILDREN = 5;
     private static final int DAILY_EXTRAS = 60;
     private static final int MAX_LIST = 200;
     private static final double PAPER_RATIO = 0.26;
+    /** 家长补的记号：序号从 1000 起，和机器批的错开；一页最多补 40 处 */
+    private static final int OWN_SEQ = 1000, MAX_OWN = 40, MAX_TEXT = 200;
     /** 这处已经弄懂：错题划掉了，或没写的补好了。i 是 hw_item，k 是左连的 hw_mistake */
     static final String DONE = "((i.verdict='wrong' AND COALESCE(k.mastered,0)=1) OR (i.verdict='blank' AND i.settled=1))";
     private final Db db;
@@ -33,6 +43,9 @@ public class Homeworks {
     private final Grader grader;
     private final AppProps props;
     private final ObjectMapper mapper;
+    /** 正在后台写讲解的题 */
+    private final Set<Long> writing = ConcurrentHashMap.newKeySet();
+    private final ExecutorService writers = Executors.newFixedThreadPool(3);
 
     public Homeworks(Db db, Images images, Grader grader, AppProps props, ObjectMapper mapper) {
         this.db = db;
@@ -41,6 +54,9 @@ public class Homeworks {
         this.props = props;
         this.mapper = mapper;
     }
+
+    @PreDestroy
+    void stop() { writers.shutdownNow(); }
 
     // ------------------------------------------------------------ 我和孩子
 
@@ -184,7 +200,7 @@ public class Homeworks {
         Map<Long, Map<String, Object>> all = new HashMap<>();
         for (Object id : ids) all.put(Db.num(id), new LinkedHashMap<>(Map.of("correct", 0L, "wrong", 0L, "blank", 0L, "unsure", 0L, "done", 0L)));
         if (ids.isEmpty()) return all;
-        for (var r : db.list("SELECT i.homework_id,i.verdict,COUNT(*) n,SUM(" + DONE + ") done FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.homework_id IN ("
+        for (var r : db.list("SELECT i.homework_id,i.verdict,COUNT(*) n,SUM(" + DONE + ") done FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.verdict<>'skip' AND i.homework_id IN ("
                 + String.join(",", Collections.nCopies(ids.size(), "?")) + ") GROUP BY i.homework_id,i.verdict", ids.toArray())) {
             var m = all.get(Db.num(r.get("homeworkId")));
             m.put(Db.s(r.get("verdict")), r.get("n"));
@@ -199,14 +215,18 @@ public class Homeworks {
         for (String k : List.of("id", "childId", "grade", "title", "createdAt")) m.put(k, h.get(k));
         m.put("counts", counts(List.of(hid)).get(hid));
         var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code,review FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
-        var items = db.list("SELECT i.id,i.page_id,i.kind,i.seq,i.no,i.stem,i.student,i.answer,i.verdict,i.x0,i.y0,i.x1,i.y1,i.note,i.cause,i.hint,i.knowledge,i.user_fixed," + DONE + " done "
+        var items = db.list("SELECT i.id,i.page_id,i.kind,i.seq,i.no,i.stem,i.student,i.answer,i.verdict,i.x0,i.y0,i.x1,i.y1,i.note,i.cause,i.hint,i.knowledge,i.user_fixed,i.ai_verdict='none' own," + DONE + " done "
                 + "FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.homework_id=? ORDER BY i.page_id,i.seq", hid);
-        items.forEach(i -> i.put("done", Db.b(i.get("done"))));
+        for (var i : items) {
+            i.put("done", Db.b(i.get("done")));
+            i.put("own", Db.b(i.get("own")));
+            i.put("writing", writing.contains(Db.num(i.get("id"))));
+        }
         for (var p : pages) {
             p.put("image", images.url(Db.s(p.remove("imageKey"))));
             p.put("review", review(p.get("review")));
             boolean settled = "done".equals(p.get("status"));
-            p.put("items", items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).map(Homeworks::hideBlankAnswer)
+            p.put("items", inOrder(items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).toList()).stream().map(Homeworks::hideBlankAnswer)
                     // 复核没做完之前，有疑问的只说「核对中」，不先冤枉孩子
                     .peek(i -> { if (!settled && !"correct".equals(i.get("verdict")) && !Db.b(i.get("userFixed"))) { i.put("verdict", "checking"); i.put("answer", ""); } }).toList());
         }
@@ -214,9 +234,26 @@ public class Homeworks {
         return m;
     }
 
+    /** 家长补的那几处按位置插回去，一处一处看的时候不用跳来跳去。 */
+    private static List<Map<String, Object>> inOrder(List<Map<String, Object>> items) {
+        List<Map<String, Object>> out = new ArrayList<>(items.stream().filter(i -> !Db.b(i.get("own"))).toList());
+        for (var o : items) if (Db.b(o.get("own"))) {
+            int at = 0;
+            while (at < out.size() && Db.i(out.get(at).get("y0")) < Db.i(o.get("y1"))) at++;
+            out.add(at, o);
+        }
+        return out;
+    }
+
     /** 没写的题不给答案：我们批改作业，不代写作业。 */
     private static Map<String, Object> hideBlankAnswer(Map<String, Object> i) {
-        if ("blank".equals(i.get("verdict"))) { i.put("answer", ""); i.put("note", ""); i.put("steps", List.of()); }
+        if ("blank".equals(i.get("verdict"))) {
+            i.put("answer", "");
+            i.put("note", "");
+            i.put("cause", "");
+            i.put("steps", List.of());
+            if (Db.b(i.get("userFixed"))) i.put("student", ""); // 机器读到过字，家长说没写
+        }
         return i;
     }
 
@@ -247,9 +284,9 @@ public class Homeworks {
         var r = itemRow(uid, id);
         r.put("steps", steps(r.get("steps")));
         images.putStrip(r);
-        r.put("explaining", "explaining".equals(r.remove("pageStatus")));
-        r.remove("pageExplained");
-        r.remove("userId");
+        r.put("explaining", "explaining".equals(r.remove("pageStatus")) || writing.contains(id));
+        r.put("own", "none".equals(r.get("aiVerdict")));
+        for (String k : List.of("pageExplained", "userId", "aiStudent", "aiAnswer")) r.remove(k);
         var k = db.one("SELECT id,mastered FROM hw_mistake WHERE item_id=?", id);
         r.put("mistakeId", k == null ? null : k.get("id"));
         r.put("done", switch (Db.s(r.get("verdict"))) {
@@ -311,42 +348,159 @@ public class Homeworks {
         }
     }
 
-    /** 家长改判：立即生效，错题本同步，后台能看到。 */
+    /**
+     * 家长改批改：判定、孩子写的、正确答案都能改，去掉记号也行。立即生效，以家长说的为准；机器原来怎么说的留着，后台能看到。
+     * student、answer 传空值表示没改。
+     * @return false 表示这处已经不在了（家长把自己补的去掉）
+     */
     @Transactional
-    public Map<String, Object> fix(long uid, long id, String verdict) {
-        if (verdict == null || !Set.of("correct", "wrong").contains(verdict)) throw ApiException.bad("VERDICT_INVALID", "请选择对或错");
+    public boolean fix(long uid, long id, String verdict, String student, String answer) {
+        if (verdict == null || !Set.of("correct", "wrong", "blank", "skip").contains(verdict)) throw ApiException.bad("VERDICT_INVALID", "请选择对、错或没写");
         var r = itemRow(uid, id);
-        String now = Db.s(r.get("verdict"));
-        if (!now.equals(verdict)) {
-            db.update("UPDATE hw_item SET verdict=?,user_fixed=1 WHERE id=?", verdict, id);
-            if (verdict.equals("wrong")) addMistake(r);
-            else db.update("DELETE FROM hw_mistake WHERE item_id=?", id);
-            if (!Db.s(r.get("aiVerdict")).equals(verdict)) {
-                db.update("DELETE FROM hw_feedback WHERE item_id=? AND kind='verdict'", id);
-                db.update("INSERT INTO hw_feedback(user_id,item_id,kind,ai_verdict,user_verdict) VALUES (?,?,'verdict',?,?)", uid, id, r.get("aiVerdict"), verdict);
-            } else db.update("DELETE FROM hw_feedback WHERE item_id=? AND kind='verdict' AND handled=0", id);
+        String now = Db.s(r.get("verdict")), ai = Db.s(r.get("aiVerdict")), s0 = Db.s(r.get("student")), a0 = Db.s(r.get("answer"));
+        if (verdict.equals("skip") && ai.equals("none")) {
+            db.update("DELETE FROM hw_item WHERE id=?", id);
+            return false;
         }
-        return item(uid, id);
+        boolean says = verdict.equals("wrong") || verdict.equals("correct");
+        String s = says ? typed(student, s0) : s0, a = says ? typed(answer, a0) : a0;
+        if (verdict.equals("wrong") && !a.isEmpty() && a.equals(s)) {
+            if (answer != null) throw ApiException.bad("SAME_TEXT", "孩子写的和正确答案一样，那就是写对了");
+            a = a0 = ""; // 机器判对的，答案是照抄孩子写的；现在说错了，得重新算
+        }
+        boolean words = !s.equals(s0) || !a.equals(a0);
+        if (now.equals(verdict) && !words) return true;
+        // 讲解是照着原来的结论写的：改了字，或者机器从没说过它错，就得重写
+        if (words || verdict.equals("wrong") && !now.equals("wrong") && !ai.equals("wrong")) db.update("UPDATE hw_item SET cause='',hint='',steps=NULL,error_type='' WHERE id=?", id);
+        String s1 = before(r.get("aiStudent"), s0, s), a1 = before(r.get("aiAnswer"), a0, a);
+        boolean changed = !ai.equals(verdict) || s1 != null || a1 != null; // 改来改去又和机器一样，就当没改过
+        db.update("UPDATE hw_item SET verdict=?,user_fixed=?,settled=IF(?,0,settled),student=?,answer=?,ai_student=?,ai_answer=? WHERE id=?", verdict, changed, !now.equals(verdict), s, a, s1, a1, id);
+        if (verdict.equals("wrong")) addMistake(r);
+        else db.update("DELETE FROM hw_mistake WHERE item_id=?", id);
+        db.update("DELETE FROM hw_feedback WHERE item_id=? AND kind='verdict' AND handled=0", id);
+        if (changed) tell(uid, id, ai, verdict, ((s1 == null ? "" : "写的是：" + shown(s1) + " → " + shown(s) + "　") + (a1 == null ? "" : "正确答案：" + shown(a1) + " → " + shown(a))).strip());
+        return true;
+    }
+
+    /** AI 漏批的地方，家长在照片上点一下补上。x、y 是千分比位置。没批成的页也能这样自己批。 */
+    @Transactional
+    public long add(long uid, long pageId, int x, int y, String verdict, String student, String answer) {
+        if (verdict == null || !Set.of("correct", "wrong", "blank").contains(verdict)) throw ApiException.bad("VERDICT_INVALID", "请选择对、错或没写");
+        if (x < 0 || x > 1000 || y < 0 || y > 1000) throw ApiException.bad("PLACE_INVALID", "请点在照片上");
+        var p = db.must("作业页", "SELECT p.*,h.child_id FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE p.id=? AND p.user_id=? FOR UPDATE", pageId, uid);
+        if (!Set.of("done", "failed").contains(Db.s(p.get("status")))) throw ApiException.bad("NOT_READY", "还没批完，请稍等");
+        if (db.count("SELECT COUNT(*) FROM hw_item WHERE page_id=? AND ai_verdict='none'", pageId) >= MAX_OWN) throw ApiException.bad("TOO_MANY", "这一页最多补 " + MAX_OWN + " 处");
+        boolean blank = verdict.equals("blank"), essay = p.get("review") != null && verdict.equals("wrong");
+        int w = 110, h = Math.max(16, Math.min(80, 46 * Db.i(p.get("width")) / Math.max(1, Db.i(p.get("height"))))), x0 = Math.max(0, Math.min(1000 - w, x - w / 2)), y0 = Math.max(0, Math.min(1000 - h, y - h / 2));
+        long id = db.insert("INSERT INTO hw_item(page_id,homework_id,user_id,seq,student,answer,verdict,ai_verdict,x0,y0,x1,y1,kind,user_fixed) VALUES (?,?,?,?,?,?,?,'none',?,?,?,?,?,1)", pageId, p.get("homeworkId"), uid,
+                Math.max(OWN_SEQ, db.count("SELECT COALESCE(MAX(seq),0)+1 FROM hw_item WHERE page_id=?", pageId)), blank ? "" : typed(student, ""), blank ? "" : typed(answer, ""), verdict, x0, y0, x0 + w, y0 + h, essay ? "essay" : "");
+        db.update("UPDATE hw_page SET status='done',explained=1,error_code='' WHERE id=? AND status='failed'", pageId);
+        if (verdict.equals("wrong")) addMistake(itemRow(uid, id));
+        tell(uid, id, "none", verdict, "");
+        return id;
+    }
+
+    private static String typed(String text, String old) {
+        if (text == null) return old;
+        String t = text.replaceAll("\\p{Cntrl}", " ").strip();
+        if (t.length() > MAX_TEXT) throw ApiException.bad("TEXT_TOO_LONG", "最多写 " + MAX_TEXT + " 个字");
+        return t;
+    }
+    /** 机器原来的那份只记第一次；改回原样就当没改过。 */
+    private static String before(Object kept, String old, String now) {
+        String k = kept != null ? kept.toString() : old.equals(now) ? null : old;
+        return now.equals(k) ? null : k;
+    }
+    private static String shown(String s) { return s.isEmpty() ? "（空）" : s.length() > 60 ? s.substring(0, 60) + "…" : s; }
+
+    private void tell(long uid, long id, String ai, String user, String diff) {
+        db.update("INSERT INTO hw_feedback(user_id,item_id,kind,ai_verdict,user_verdict,content) VALUES (?,?,'verdict',?,?,?)", uid, id, ai, user, diff);
     }
 
     private void addMistake(Map<String, Object> r) {
         db.update("INSERT IGNORE INTO hw_mistake(user_id,child_id,item_id,subject,knowledge) VALUES (?,?,?,?,?)",
-                r.get("userId"), r.get("childId"), r.get("id"), r.get("subject"), r.get("knowledge"));
+                r.get("userId"), r.get("childId"), r.get("id"), Db.s(r.get("subject")).isEmpty() ? "其他" : r.get("subject"), r.get("knowledge"));
     }
 
-    /** 讲解没生成（模型当时失败，或家长把「对」改成「错」）时补一次。 */
-    public Map<String, Object> explain(long uid, long id) {
+    /** 改完马上返回，讲解放到后台写，家长可以接着改下一处。要在改动提交之后调用。 */
+    public Map<String, Object> written(long uid, long id) {
+        if (unwritten(itemRow(uid, id)) && writing.add(id)) try {
+            writers.execute(() -> {
+                try {
+                    write(uid, id);
+                } catch (AiException | ApiException e) {
+                    log.warn("改过的题讲解没写成 item={} {}", id, e.getMessage()); // 单题页有「讲讲这道题」可以再要一次
+                } catch (RuntimeException e) {
+                    log.error("改过的题讲解出错 item={}", id, e);
+                } finally {
+                    writing.remove(id);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) { // 正在停机
+            writing.remove(id);
+        }
+        return item(uid, id);
+    }
+
+    /** 结论定了、还没有对应讲解的（批完以后只有家长改过才会这样） */
+    private static boolean unwritten(Map<String, Object> r) {
+        return !"explaining".equals(r.get("pageStatus"))
+                && ("wrong".equals(r.get("verdict")) && Db.s(r.get("cause")).isEmpty() || "blank".equals(r.get("verdict")) && Db.s(r.get("hint")).isEmpty());
+    }
+
+    /** 按家长的结论读题、写讲解。写的这会儿家长又改了，这一版就不要。 */
+    private void write(long uid, long id) {
         var r = itemRow(uid, id);
-        if (!Db.s(r.get("cause")).isEmpty() || "explaining".equals(r.get("pageStatus"))) return item(uid, id);
         useExtra(uid);
         Grader.Item it = toItem(r);
+        var f = grader.fixed(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), it, Db.num(r.get("pageId")), 85);
+        var e = f.say();
+        boolean blank = it.verdict().equals("blank");
+        if (blank ? e.hint().isEmpty() : e.cause().isEmpty()) throw new AiException("empty");
+        String stem = or(it.stem(), f.stem());
+        var exact = blank || !it.answer().isEmpty() ? null : Arithmetic.value(stem); // 纯算式的答案以程序算的为准
+        int[] b = "none".equals(r.get("aiVerdict")) && near(it.box(), f.box()) ? f.box() : it.box(); // 手指点得粗，圈要贴着字
         try {
-            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(it), Db.num(r.get("pageId")), 70);
+            if (db.update("UPDATE hw_item SET no=?,stem=?,student=?,answer=?,x0=?,y0=?,x1=?,y1=?,error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=? AND verdict=? AND student=? AND answer=?",
+                    or(it.no(), f.no()), stem, or(it.student(), e.student()), or(it.answer(), exact != null ? exact.toString() : e.answer()), b[0], b[1], b[2], b[3], f.agree() ? e.errorType() : "请再核对",
+                    e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), id, it.verdict(), it.student(), it.answer()) == 1)
+                db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), id);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException x) {
+            throw new IllegalStateException(x);
+        }
+    }
+
+    private static String or(String a, String b) { return a.isEmpty() ? b : a; }
+    /** 模型找到的作答要包着家长点的位置，也不能大得离谱 */
+    static boolean near(int[] tap, int[] box) {
+        if (box == null || box[3] - box[1] > 250) return false;
+        int x = (tap[0] + tap[2]) / 2, y = (tap[1] + tap[3]) / 2;
+        return x > box[0] - 45 && x < box[2] + 45 && y > box[1] - 30 && y < box[3] + 30;
+    }
+
+    /** 讲解没生成时补一次：模型当时失败的，或家长改过、后台没写成的。 */
+    public Map<String, Object> explain(long uid, long id) {
+        var r = itemRow(uid, id);
+        if ("explaining".equals(r.get("pageStatus"))) return item(uid, id);
+        if (!"unsure".equals(r.get("verdict"))) {
+            if (unwritten(r) && writing.add(id)) try {
+                write(uid, id);
+            } catch (AiException e) {
+                throw busy();
+            } finally {
+                writing.remove(id);
+            }
+            return item(uid, id); // 后台正在写的，页面会接着等
+        }
+        if (!Db.s(r.get("cause")).isEmpty()) return item(uid, id);
+        useExtra(uid);
+        try {
+            var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(toItem(r)), Db.num(r.get("pageId")), 70);
             if (out.isEmpty()) throw new AiException("empty");
             Grader.Explain e = out.get(0);
-            String now = Db.s(r.get("verdict")); // 当时没复核成的先标了「请看一眼」，补讲解时一起定下来；家长改过的不动
-            applyExplain(id, e, now.equals("unsure") && !Db.b(r.get("userFixed")) ? e.verdict() : now);
-            if (now.equals("unsure") && !Db.b(r.get("userFixed")) && e.verdict().equals("wrong")) { r.put("knowledge", e.knowledge()); addMistake(r); }
+            // 当时没复核成的先标了「请看一眼」，补讲解时一起定下来
+            applyExplain(id, e, e.verdict());
+            if (e.verdict().equals("wrong")) { r.put("knowledge", e.knowledge()); addMistake(r); }
         } catch (AiException e) {
             throw busy();
         }
@@ -361,7 +515,7 @@ public class Homeworks {
     void applyExplain(long itemId, Grader.Explain e, String verdict) {
         String student = verdict.equals("blank") ? "" : e.student();
         try {
-            db.update("UPDATE hw_item SET verdict=IF(user_fixed=1,verdict,?),ai_verdict=IF(user_fixed=1,ai_verdict,?),student=IF(?='',student,?),answer=IF(?='',answer,?),error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=?",
+            db.update("UPDATE hw_item SET verdict=IF(user_fixed=1,verdict,?),ai_verdict=IF(user_fixed=1,ai_verdict,?),student=IF(?='' OR ai_student IS NOT NULL,student,?),answer=IF(?='' OR ai_answer IS NOT NULL,answer,?),error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=?",
                     verdict, verdict, student, student, e.answer(), e.answer(), e.errorType(), e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), itemId);
             db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), itemId);
         } catch (com.fasterxml.jackson.core.JsonProcessingException x) {
@@ -373,6 +527,7 @@ public class Homeworks {
         var r = itemRow(uid, id);
         if (!Db.s(r.get("kind")).isEmpty()) throw ApiException.bad("ESSAY", "作文里的错处不出练习题");
         if (!"wrong".equals(r.get("verdict"))) throw ApiException.bad("NOT_WRONG", "这道题不在错题里");
+        if (Db.s(r.get("stem")).isEmpty()) throw ApiException.bad("NOT_READY", "题目还没读出来，先点「讲讲这道题」");
         var used = db.list("SELECT stem FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().map(x -> Db.s(x.get("stem"))).toList();
         if (used.size() >= 5) throw ApiException.bad("PRACTICE_MAX", "这道题已经练了 5 次，换一道吧");
         useExtra(uid);

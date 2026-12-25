@@ -1,0 +1,18 @@
+<view wx:if="{{show && item && pic}}" class="mask" bindtap="close" catchtouchmove="stop">
+  <view class="panel" catchtap="stop">
+    <view class="pic"><cut src="{{pic.src}}" crop="{{pic.crop}}" ratio="{{pic.ratio}}" width="{{686}}" mark="{{mark}}" animate="{{fresh}}" /></view>
+    <view class="t">{{item.verdict === 'skip' ? '你去掉过这处，要放回来吗' : item.id ? '这处应该是' : essay ? '这里有错字或病句' : 'AI 漏了这处，应该是'}}</view>
+    <view wx:if="{{!essay || item.id}}" class="vs">
+      <view wx:for="{{opts}}" wx:key="key" class="v {{v === item.key ? 'on-' + item.key : ''}}" data-k="{{item.key}}" bindtap="pick" hover-class="hold" aria-role="button"><view class="i i-{{item.key}}"></view>{{item.text}}</view>
+    </view>
+    <block wx:if="{{v === 'wrong'}}">
+      <view class="f"><view class="lab">{{essay ? '原来写的' : '孩子写的'}}</view><input class="in" value="{{student}}" maxlength="200" cursor-spacing="160" placeholder="不填，AI 照着照片读" placeholder-class="ph" data-f="student" bindinput="typing" /></view>
+      <view class="f"><view class="lab">{{essay ? '应改成' : '正确答案'}}</view><input class="in" value="{{answer}}" maxlength="200" cursor-spacing="160" placeholder="{{essay ? '不填，AI 来改' : '不填，AI 来算'}}" placeholder-class="ph" data-f="answer" bindinput="typing" /></view>
+      <view class="btn" bindtap="save" hover-class="press" aria-role="button">{{saving ? '正在保存' : item.id ? '就这样改' : '补上'}}</view>
+    </block>
+    <view class="row end">
+      <view wx:if="{{item.id && item.verdict !== 'skip' && !essay}}" class="link grow" bindtap="skip" aria-role="button">不是作答，去掉记号</view>
+      <view class="link grow" bindtap="close" aria-role="button">{{item.id ? '不改了' : '不补了'}}</view>
+    </view>
+  </view>
+</view>

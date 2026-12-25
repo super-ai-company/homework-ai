@@ -20,6 +20,12 @@ class GradingRulesTest {
             "小明有24颗糖，每人几颗？|6", "7÷2=|3……1", "( )+5=12|7", "2,4,6,8,( )|10", "36+47=|83个", "398+203≈|600", "5÷0=|0", "20|20", "1 2+3=|15"})
     void leavesUncertainToModel(String stem, String student) { assertNull(Arithmetic.check(stem, student)); }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "5×12=60  60-18=32（个）|true", "5×12=60  60－18＝42（个）|false", "24×4=96（颗）|false", "(8+5)×2=26（厘米）|false", "(8+5)×2=25厘米|true", "(8+5)×2=25 厘米|true", "144÷2=72 km/h=20 m/s|false", "= -9 - 8 = -17|false",
+            "3x-6=2x+5 x=11|false", "7÷2=3……1|false", "7÷2=3...1|false", "3÷2=1 1/2|false", "3²+4²=25|false", "√16+2=6|false", "5×12=60-18=42|true", "20%×50=10|false", "1/2+1/3=5/6|false", "10÷4=2.5(米)|false", "G=mg=5×10=50 kg|false", "x=2|false", "更上一层楼|false"})
+    void spotsBrokenEquations(String work, boolean slip) { assertEquals(slip, Arithmetic.slip(work)); }
+
     @Test
     void readsItemsWhileStillStreaming() {
         String full = "```json\n{\"photo\":\"ok\",\"subject\":\"数学\",\"title\":\"口算\",\"items\":[{\"no\":\"1\",\"stem\":\"3+4=\",\"student\":\"7\",\"verdict\":\"wrong\",\"box\":[1,2,30,40]},"

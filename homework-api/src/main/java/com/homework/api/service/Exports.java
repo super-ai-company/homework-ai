@@ -40,7 +40,7 @@ public class Exports {
     private byte[] drawMarked(long pageId) {
         var p = db.must("作业页", "SELECT image_key,status FROM hw_page WHERE id=?", pageId);
         if (!"done".equals(p.get("status"))) throw ApiException.bad("NOT_READY", "还没批完，请稍等");
-        var items = db.list("SELECT i.verdict,i.x0,i.y0,i.x1,i.y1," + Homeworks.DONE + " done FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.page_id=? ORDER BY i.seq", pageId);
+        var items = db.list("SELECT i.verdict,i.x0,i.y0,i.x1,i.y1," + Homeworks.DONE + " done FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.page_id=? AND i.verdict<>'skip' ORDER BY i.seq", pageId);
         try {
             BufferedImage src = ImageIO.read(new ByteArrayInputStream(images.read(Db.s(p.get("imageKey")))));
             if (src == null) throw ApiException.notFound("照片已过期或不存在");
@@ -57,7 +57,10 @@ public class Exports {
             float base = h + foot * .64f;
             g.drawString("红勾勾", w * .03f + foot * .8f, base);
             g.setColor(Pen.INK2);
-            String right = tally(items) + "AI 生成，仅供参考";
+            long fixed = db.count("SELECT COUNT(*) FROM hw_item WHERE page_id=? AND user_fixed=1", pageId);
+            String right = tally(items) + (fixed == 0 ? "AI 生成，仅供参考" : "AI 生成，家长改过 " + fixed + " 处");
+            float room = w * .97f - (w * .03f + foot * 2.7f); // 左边留给「红勾勾」
+            if (g.getFontMetrics().stringWidth(right) > room) g.setFont(pen.font(foot * .4f * room / g.getFontMetrics().stringWidth(right)));
             g.drawString(right, w * .97f - g.getFontMetrics().stringWidth(right), base);
             g.dispose();
             return Images.jpeg(out, .88);
@@ -102,7 +105,7 @@ public class Exports {
         String stem = Db.s(r.get("stem"));
         // 要看图、看表格的题，文字说不清：附原题截图
         BufferedImage cut = null;
-        if (stem.matches("(?s).*(图|表格|下面|如下|连一连|画一画|填一填|圈|涂).*")) try {
+        if (stem.isEmpty() || stem.matches("(?s).*(图|表格|下面|如下|连一连|画一画|填一填|圈|涂).*")) try {
             Images.Strip s = new Images.Strip(0, Math.max(0, Db.i(r.get("y0")) - 70), 1000, Math.min(1000, Db.i(r.get("y1")) + 20));
             cut = ImageIO.read(new ByteArrayInputStream(images.strip(Db.s(r.get("imageKey")), s)));
         } catch (IOException | ApiException e) { /* 照片过期就只印文字 */ }

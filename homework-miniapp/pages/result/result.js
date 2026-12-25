@@ -11,7 +11,8 @@ const FAIL = {
 };
 
 Page({
-  data: { demo: false, page: null, pages: [], cur: 0, n: {}, todo: [], done: 0, left: 0, perfect: false, busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, sending: false, essayOnly: false, slow: false, childName: '' },
+  data: { demo: false, page: null, pages: [], cur: 0, n: {}, todo: [], done: 0, left: 0, perfect: false, busy: false, live: false, ratio: 1.4, error: '', fail: {}, zoomed: false, sending: false, essayOnly: false, slow: false, childName: '',
+    editing: false, inked: false, fixing: false, saving: false, spot: null, pic: null, fixed: 0 },
 
   onLoad(q) {
     const isDemo = q.id === 'demo';
@@ -28,13 +29,18 @@ Page({
     clearTimeout(this.timer);
     return this.src.homework(this.id).then((h) => {
       this.fails = 0;
-      const pages = h.pages.map((p) => Object.assign(p, { image: h.demo ? p.image : api.fileUrl(p.image), todo: BUSY.indexOf(p.status) >= 0 ? 0 : p.items.filter(open).length }));
+      const pages = h.pages.map((p) => {
+        const all = p.items; // 去掉的记号平时不出现，只有改批改时看得到、放得回来
+        p.items = all.filter((i) => i.verdict !== 'skip');
+        return Object.assign(p, { all, image: h.demo ? p.image : api.fileUrl(p.image), todo: BUSY.indexOf(p.status) >= 0 ? 0 : p.items.filter(open).length });
+      });
       const live = this.data.live || pages.some((p) => BUSY.indexOf(p.status) >= 0); // 进来就是批好的，不重放落笔动画
       const me = app.globalData.me, kid = me && me.children.find((c) => c.id === h.childId);
-      if (h.title) wx.setNavigationBarTitle({ title: h.demo ? '示例作业' : F.math(h.title) });
+      if (h.title && this.shown) wx.setNavigationBarTitle({ title: h.demo ? '示例作业' : F.math(h.title) });
       this.setData({ live, error: '', childName: kid ? kid.name : '孩子' });
       this.show(pages, this.data.cur);
-      if (this.shown && pages.some((p) => BUSY.indexOf(p.status) >= 0)) this.timer = setTimeout(() => this.load(), 1100);
+      const busy = pages.some((p) => BUSY.indexOf(p.status) >= 0);
+      if (this.shown && (busy || pages.some((p) => p.items.some((i) => i.writing)))) this.timer = setTimeout(() => this.load(), busy ? 1100 : 2500); // 改过的题，讲解还在写
     }).catch((e) => {
       this.fails = (this.fails || 0) + 1;
       if (!this.data.page || e.status === 404) this.setData({ error: e.message, page: null });
@@ -45,18 +51,48 @@ Page({
     const p = pages[cur], n = { correct: 0, wrong: 0, blank: 0, unsure: 0, checking: 0, all: p.items.length };
     p.items.forEach((i) => { n[i.verdict]++; });
     const todo = p.items.filter((i) => TAG[i.verdict]).map((i) => ({
-      id: i.id, verdict: i.verdict, tag: TAG[i.verdict], no: i.no, stem: F.math(i.stem), student: F.math(i.student), answer: F.math(i.answer), done: i.done,
-      line: F.math(i.verdict === 'blank' ? i.hint : i.cause || i.note)
+      id: i.id, verdict: i.verdict, tag: TAG[i.verdict], no: i.no, stem: F.math(i.stem) || (i.writing ? '正在读这道题' : '照片上你补的这一处'), student: F.math(i.student), answer: F.math(i.answer), done: i.done,
+      writing: i.writing, by: i.own ? '你补的' : i.userFixed ? '你改的' : '', line: i.writing ? '正在写讲解' : F.math(i.verdict === 'blank' ? i.hint : i.cause || i.note)
     }));
     const busy = BUSY.indexOf(p.status) >= 0, done = todo.filter((i) => i.done).length;
     if (this.data.busy && !busy && cur === this.data.cur && wx.vibrateShort) wx.vibrateShort({ type: 'light' });
     this.setData({
-      pages, cur, page: p, n, todo, busy, done, left: pages.reduce((s, x) => s + x.todo, 0), perfect: !busy && p.status === 'done' && !p.review && n.correct > 0 && done === todo.length, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
+      pages, cur, page: p, n, todo, busy, done, fixed: p.all.filter((i) => i.userFixed).length, left: pages.reduce((s, x) => s + x.todo, 0), perfect: !busy && p.status === 'done' && !p.review && n.correct > 0 && done === todo.length, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
       fail: p.status === 'failed' ? FAIL[p.errorCode] || { title: '这次没批成', tip: '再批一次不会另扣次数', retry: true } : {}
     });
   },
   turn(e) { this.show(this.data.pages, e.currentTarget.dataset.i); },
   zoom() { this.setData({ zoomed: !this.data.zoomed }); },
+
+  // ---- 改批改：点记号就改，点空白处补一处；AI 没批成的页也能这样自己批
+  edit() { this.setData({ editing: true, inked: false }); setTimeout(() => this.setData({ inked: true }), 300); }, // 原有的记号不重放落笔，改过的才写给他看
+  editDone() { this.setData({ editing: false }); },
+  touch(e) { const it = this.data.page.all.find((i) => i.id === e.detail.id); if (it) this.aim(it); },
+  poke(e) {
+    const t = (e.changedTouches && e.changedTouches[0]) || {};
+    this.createSelectorQuery().select('#sheet').boundingClientRect((r) => { // 放大、拖动之后的真实位置
+      if (!r || !r.width || t.clientX === undefined) return;
+      const x = Math.round((t.clientX - r.left) * 1000 / r.width), y = Math.round((t.clientY - r.top) * 1000 / r.height), p = this.data.page;
+      if (x < 0 || y < 0 || x > 1000 || y > 1000) return;
+      const far = (i) => Math.hypot(x - (i.x0 + i.x1) / 2, y - (i.y0 + i.y1) / 2), near = p.all.filter((i) => x > i.x0 - 12 && x < i.x1 + 12 && y > i.y0 - 8 && y < i.y1 + 8).sort((a, b) => far(a) - far(b))[0];
+      const x0 = Math.max(0, Math.min(890, x - 55)), y0 = Math.max(0, Math.min(960, y - 17));
+      this.aim(near || { x, y, x0, y0, x1: x0 + 110, y1: y0 + 34, verdict: '', student: '', answer: '', kind: p.review ? 'essay' : '' });
+    }).exec();
+  },
+  aim(it) { this.setData({ fixing: true, spot: it, pic: Object.assign({ src: this.data.page.image }, F.around(it, this.data.ratio)) }); },
+  unaim() { this.setData({ fixing: false }); },
+  saveFix(e) {
+    const d = e.detail, it = this.data.spot;
+    if (this.data.saving) return;
+    this.setData({ saving: true });
+    (it.id ? this.src.fix(it.id, d) : this.src.add(this.data.page.id, Object.assign({ x: it.x, y: it.y }, d))).then(() => {
+      this.setData({ fixing: false });
+      if (wx.vibrateShort) wx.vibrateShort({ type: 'light' });
+      wx.showToast({ title: F.fixed(d.verdict, !it.id), icon: 'none' });
+      return this.load();
+    }).catch(F.toast).then(() => this.setData({ saving: false }));
+  },
+
   open(e) { this.go(e.currentTarget.dataset.id); },
   /** 点「错 4」跳到列表里第一处还没弄懂的 */
   jump(e) {

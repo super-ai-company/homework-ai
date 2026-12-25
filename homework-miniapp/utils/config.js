@@ -13,4 +13,4 @@ function baseUrl() {
   return /^https?:\/\/\S+$/.test(o) ? o.replace(/\/+$/, '') : DEV_BASE_URL;
 }
 // trialKey：没有正式 AppID 时的试用口令，由打包脚本写进试用版；服务端配好 AppID 后不再起作用
-module.exports = { baseUrl: baseUrl(), version: '1.2.1', trialKey: 'dev' };
+module.exports = { baseUrl: baseUrl(), version: '1.3.0', trialKey: 'dev' };

@@ -17,7 +17,7 @@ export async function logout() { await call('POST', '/auth/logout'); csrf = ''; 
 export interface Overview {
   users: number; activeUsers: number; mistakes: { total: number; mastered: number }; practices: { total: number; passed: number; missed: number }; openFeedback: number;
   pages: { total: number; done: number; failed: number; running: number };
-  items: { total: number; wrong: number; unsure: number; fixed: number };
+  items: { total: number; wrong: number; unsure: number; fixed: number; added: number };
   daily: { day: string; pages: number; users: number; failed: number }[];
   ai: { purpose: string; model: string; calls: number; failed: number; avgMs: number; maxMs: number; tokensIn: number; tokensOut: number }[];
   errors: { errorCode: string; n: number }[];

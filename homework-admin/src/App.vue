@@ -8,13 +8,15 @@ const view = ref(location.hash === '#feedback' ? 'feedback' : 'overview');
 const password = ref(''), busy = ref(false), days = ref(7), data = ref<Overview | null>(null);
 const fb = reactive({ handled: false, kind: '', page: 1, total: 0, list: [] as Feedback[] });
 const VERDICT: Record<string, string> = { correct: '对', wrong: '错', blank: '没写', unsure: '拿不准' };
-const PURPOSE: Record<string, string> = { grade: '初批', explain: '复核和讲解', practice: '出练习题', essay: '作文复核和点评' };
+/** 家长改了什么，一句话说清 */
+const told = (f: Feedback) => f.aiVerdict === 'none' ? `AI 漏批，家长补成「${VERDICT[f.userVerdict]}」` : f.userVerdict === 'skip' ? `AI 判「${VERDICT[f.aiVerdict]}」，家长说不是作答，去掉了` : f.aiVerdict === f.userVerdict ? `判定没变，家长改了字` : `AI 判「${VERDICT[f.aiVerdict]}」，家长改成「${VERDICT[f.userVerdict]}」`;
+const PURPOSE: Record<string, string> = { grade: '初批', explain: '复核和讲解', practice: '出练习题', essay: '作文复核和点评', fixed: '家长改过的写讲解' };
 const ERR: Record<string, string> = { BLURRY: '照片模糊', NOT_HOMEWORK: '不是作业', INTERNAL: '系统异常', AI_TIMEOUT: '模型超时', AI_CONNECT: '连不上模型', AI_WRONG_MODEL: '网关换了没评测过的模型', AI_BREAKER_OPEN: '模型连续失败，暂停中', AI_RATE_LIMITED: '模型限流', AI_NOT_CONFIGURED: '模型没配置', AI_TRUNCATED: '模型输出被截断', AI_BAD_JSON: '模型输出格式不对', AI_BUSY: '排队太久' };
 const rate = (a: number, b: number) => (b ? ((a / b) * 100).toFixed(1) + '%' : '-');
 const facts = computed(() => data.value ? [
   { k: '批改页数', v: data.value.pages.total, s: `完成 ${data.value.pages.done}，进行中 ${data.value.pages.running}` },
   { k: '失败率', v: rate(data.value.pages.failed, data.value.pages.total), s: `${data.value.pages.failed} 页没批成` },
-  { k: '家长改判率', v: rate(data.value.items.fixed, data.value.items.total), s: `${data.value.items.total} 处里改了 ${data.value.items.fixed} 处` },
+  { k: '家长改判率', v: rate(data.value.items.fixed, data.value.items.total), s: `${data.value.items.total} 处里改了 ${data.value.items.fixed} 处，其中漏批补上 ${data.value.items.added} 处` },
   { k: '拿不准', v: rate(data.value.items.unsure, data.value.items.total), s: `判错 ${data.value.items.wrong} 处` },
   { k: '错题弄懂率', v: rate(data.value.mistakes.mastered, data.value.mistakes.total), s: `${data.value.mistakes.total} 道里弄懂 ${data.value.mistakes.mastered} 道；练习 ${data.value.practices.total} 道，做对 ${data.value.practices.passed} 道` },
   { k: '使用人数', v: data.value.activeUsers, s: `累计 ${data.value.users} 人` },
@@ -78,7 +80,7 @@ onMounted(async () => { try { await call('GET', '/auth/me'); state.value = 'in';
       <article v-for="f in fb.list" :key="f.id">
         <div v-if="f.strip" class="strip" :style="{ aspectRatio: String(1 / (f.stripRatio || 1)) }"><img :src="f.strip" alt="题目截图" /><i :style="{ left: f.stripBox![0] / 10 + '%', top: f.stripBox![1] / 10 + '%', width: (f.stripBox![2] - f.stripBox![0]) / 10 + '%', height: (f.stripBox![3] - f.stripBox![1]) / 10 + '%' }" /></div>
         <div class="txt">
-          <template v-if="f.kind === 'verdict'"><b>AI 判「{{ VERDICT[f.aiVerdict] }}」，家长改成「{{ VERDICT[f.userVerdict] }}」</b><p>{{ f.stem }}</p><p>AI 读到：{{ f.student || '空' }}　答案：{{ f.answer || '无' }}</p></template>
+          <template v-if="f.kind === 'verdict'"><b>{{ told(f) }}</b><p v-if="f.stem">{{ f.stem }}</p><p v-if="f.content">{{ f.content }}</p><p v-else>写的是：{{ f.student || '空' }}　答案：{{ f.answer || '无' }}</p></template>
           <p v-else class="say">{{ f.content }}</p>
           <small>{{ f.createdAt.replace('T', ' ') }}<template v-if="f.grade">　{{ f.grade }} 年级 {{ f.subject }}</template><template v-if="f.reply">　处理说明：{{ f.reply }}</template></small>
         </div>

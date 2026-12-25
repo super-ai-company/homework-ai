@@ -24,6 +24,17 @@ function math(s) {
   return out.replace(/ {2,}/g, ' ').trim();
 }
 
+/** 整页图上框出这一处和它四周，给截图组件用。ratio = 整页的高 / 宽 */
+function around(it, ratio) {
+  const w = it.x1 - it.x0 > 300 ? 1000 : 620, h = Math.min(1000, Math.max(Math.round(w * 0.3 / ratio), it.y1 - it.y0 + 40));
+  const keep = (v, size) => Math.round(Math.max(0, Math.min(1000 - size, v)));
+  const x = keep((it.x0 + it.x1) / 2 - w * 0.6, w), y = keep((it.y0 + it.y1) / 2 - h / 2, h); // 题目多在左边，左边多留一点
+  return { crop: [x, y, x + w, y + h], ratio: h * ratio / w, box: [(it.x0 - x) / w, (it.y0 - y) / h, (it.x1 - x) / w, (it.y1 - y) / h].map((v) => Math.round(v * 1000)) };
+}
+
+/** 改完说一句结果 */
+const fixed = (v, added) => (v === 'skip' ? '去掉了' : v === 'wrong' ? '收进错题本了，正在写讲解' : added ? '补上了' : v === 'blank' ? '改成没写了' : '改成对了');
+
 function toast(err, fallback) {
   wx.showToast({ title: (err && err.message) || fallback || '出了点问题，请再试一次', icon: 'none', duration: 2600 });
 }
@@ -38,4 +49,4 @@ function download(url) {
     fail: () => reject({ message: '网络没连上，请检查后再试' })
   }));
 }
-module.exports = { download, GRADES, gradeName: (g) => GRADES[g - 1] || '', when, math, toast, confirm };
+module.exports = { around, fixed, download, GRADES, gradeName: (g) => GRADES[g - 1] || '', when, math, toast, confirm };

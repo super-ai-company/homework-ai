@@ -26,7 +26,7 @@ public class Admin {
         m.put("activeUsers", db.count("SELECT COUNT(DISTINCT user_id) FROM hw_homework WHERE submitted=1 AND created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
         m.put("pages", db.one("SELECT COUNT(*) total,COALESCE(SUM(status='done'),0) done,COALESCE(SUM(status='failed'),0) failed,COALESCE(SUM(status IN ('pending','grading','explaining')),0) running "
                 + "FROM hw_page WHERE status<>'uploaded' AND created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
-        m.put("items", db.one("SELECT COUNT(*) total,COALESCE(SUM(ai_verdict='wrong'),0) wrong,COALESCE(SUM(ai_verdict='unsure'),0) unsure,COALESCE(SUM(user_fixed AND verdict<>ai_verdict AND ai_verdict<>'unsure'),0) fixed "
+        m.put("items", db.one("SELECT COUNT(*) total,COALESCE(SUM(ai_verdict='wrong'),0) wrong,COALESCE(SUM(ai_verdict='unsure'),0) unsure,COALESCE(SUM(user_fixed AND ai_verdict<>'unsure' AND (verdict<>ai_verdict OR ai_student IS NOT NULL OR ai_answer IS NOT NULL)),0) fixed,COALESCE(SUM(ai_verdict='none'),0) added "
                 + "FROM hw_item WHERE created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
         m.put("mistakes", db.one("SELECT COUNT(*) total,COALESCE(SUM(mastered),0) mastered FROM hw_mistake WHERE created_at>=CURDATE()-INTERVAL ? DAY", d - 1));
         m.put("practices", db.one("SELECT COUNT(*) total,COALESCE(SUM(result=1),0) passed,COALESCE(SUM(result=0),0) missed FROM hw_practice WHERE created_at>=CURDATE()-INTERVAL ? DAY", d - 1));

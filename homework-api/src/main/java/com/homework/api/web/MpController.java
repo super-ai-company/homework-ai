@@ -25,7 +25,8 @@ public class MpController {
     record Login(String code, String devId) {}
     record Child(String name, int grade) {}
     record Create(long childId) {}
-    record Fix(String verdict) {}
+    record Fix(String verdict, String student, String answer) {}
+    record Extra(int x, int y, String verdict, String student, String answer) {}
     record Master(boolean mastered) {}
     record Done(boolean done) {}
     record Right(boolean right) {}
@@ -84,11 +85,12 @@ public class MpController {
     @PostMapping("/mp/homeworks/{id}/submit") ApiResponse<?> submit(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.submit(uid, id); return done(); }
     @PostMapping("/mp/pages/{id}/retry") ApiResponse<?> retry(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.retry(uid, id); return done(); }
 
+    @PostMapping("/mp/pages/{id}/items") ApiResponse<?> add(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Extra b) { return ApiResponse.ok(hw.written(uid, hw.add(uid, id, b.x(), b.y(), b.verdict(), b.student(), b.answer()))); }
     @GetMapping("/mp/pages/{id}/export") ApiResponse<?> exportPage(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.exportPage(uid, id)); }
     @GetMapping("/mp/mistakes/export") ApiResponse<?> exportSheet(@RequestAttribute(MpAuth.ATTR) long uid, @RequestParam long childId, @RequestParam(defaultValue = "") String subject) { return ApiResponse.ok(hw.exportSheet(uid, childId, subject)); }
 
     @GetMapping("/mp/items/{id}") ApiResponse<?> item(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.item(uid, id)); }
-    @PutMapping("/mp/items/{id}/verdict") ApiResponse<?> fix(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Fix b) { return ApiResponse.ok(hw.fix(uid, id, b.verdict())); }
+    @PutMapping("/mp/items/{id}/verdict") ApiResponse<?> fix(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestBody Fix b) { return ApiResponse.ok(hw.fix(uid, id, b.verdict(), b.student(), b.answer()) ? hw.written(uid, id) : Map.of("id", id, "verdict", "skip")); }
     @PostMapping("/mp/items/{id}/explain") ApiResponse<?> explain(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.explain(uid, id)); }
     @PostMapping("/mp/items/{id}/practice") ApiResponse<?> practice(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { return ApiResponse.ok(hw.practice(uid, id)); }
 

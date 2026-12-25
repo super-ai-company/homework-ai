@@ -1,5 +1,5 @@
 /** 把批改结果画在照片上。坐标是千分比；ratio = 图片高 / 宽；width = 照片显示宽度（rpx）。 */
-const NAMES = { correct: '对', wrong: '错', blank: '没写', unsure: '请看一眼', checking: '核对中' };
+const NAMES = { correct: '对', wrong: '错', blank: '没写', unsure: '请看一眼', checking: '核对中', skip: '去掉了' };
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 Component({

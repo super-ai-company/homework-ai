@@ -1,6 +1,7 @@
 package com.homework.api.ai;
 
 import java.math.BigInteger;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** 纯算式用程序重算（精确分数运算）。只认得准的才给结论，认不准返回 null 交给模型。 */
@@ -8,6 +9,11 @@ public final class Arithmetic {
     private static final Pattern NUMBERING = Pattern.compile("^\\s*(?:[(（]\\d{1,2}[)）]|[①-⑳]|\\d{1,2}[、)）]|\\d{1,2}[.．]\\s+)\\s*");
     private static final Pattern EXPR = Pattern.compile("[\\d.+\\-*/() ]+");
     private static final Pattern NUMBER = Pattern.compile("-?\\d+(?:\\.\\d+)?(?:/\\d+)?");
+    private static final String TERM = "\\(*\\s*\\d+(?:\\.\\d+)?\\s*\\)*", MORE = "(?:\\s*[+\\-*/]\\s*" + TERM + ")";
+    // 等号左边最后一个完整算式；前面紧挨着字母、运算符、次方、根号的，说明没截全，不算
+    private static final Pattern LEFT = Pattern.compile("(?:^|[^\\w.%²³√|+\\-*/()])\\s*(-?" + TERM + MORE + "+)\\s*$");
+    // 等号右边第一个数或算式；后面紧跟单位以外的东西（余数、百分号、字母、带分数）的不算
+    private static final Pattern RIGHT = Pattern.compile("^\\s*(-?" + TERM + MORE + "*)(?!\\s*(?:[…余+\\-*/]|\\d+/\\d))(?![\\w.%‰°²³])");
 
     private Arithmetic() {}
 
@@ -28,6 +34,19 @@ public final class Arithmetic {
         s = s.replaceAll("=\\s*(?:\\(\\s*\\)|_+|\\?)?\\s*$", "").trim();
         if (!EXPR.matcher(s).matches() || !s.matches(".*\\d\\s*\\)*\\s*[+\\-*/].*\\d.*") || s.matches(".*\\d\\s+[\\d.].*")) return null;
         return new Parser(s).parse();
+    }
+
+    /** 解答过程里有没有算错的等式，如 "5×12=60 60-18=32"。字可能读错，所以只用来提醒复核，不直接判错。 */
+    public static boolean slip(String work) {
+        if (work == null) return false;
+        String[] part = normalize(work).replaceAll("\\s+", " ").split("=", -1);
+        for (int i = 0; i + 1 < part.length; i++) {
+            Matcher l = LEFT.matcher(part[i]), r = RIGHT.matcher(part[i + 1]);
+            if (!l.find() || !r.find()) continue;
+            Frac a = new Parser(l.group(1)).parse(), b = new Parser(r.group(1)).parse();
+            if (a != null && b != null && !a.same(b)) return true;
+        }
+        return false;
     }
 
     private static String normalize(String s) {

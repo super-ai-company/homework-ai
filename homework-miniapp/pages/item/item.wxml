@@ -4,11 +4,12 @@
   <view bindtap="big"><cut src="{{it.strip}}" ratio="{{it.stripRatio}}" crop="{{it.crop}}" mark="{{mark}}" animate="{{true}}" done="{{it.done}}" bind:pick="big" /></view>
 
   <view class="wrap {{can || !pos.one ? 'above' : ''}}">
-    <view class="stem">{{it.stem}}</view>
-    <view class="cmp">
+    <view wx:if="{{it.stem || !waiting}}" class="stem">{{it.stem || '题目没读出来，看上面的照片'}}</view>
+    <view wx:if="{{it.student || it.answer || !waiting}}" class="cmp">
       <view class="cell"><view class="lab">写的是</view><view class="val {{it.verdict === 'wrong' ? 'bad' : ''}}">{{it.student || (it.verdict === 'blank' ? '还没写' : '看不清')}}</view></view>
       <view wx:if="{{(it.verdict === 'wrong' || it.verdict === 'unsure') && it.answer}}" class="cell"><view class="lab">{{it.kind === 'essay' ? '应改成' : it.verdict === 'unsure' ? '参考答案' : '正确答案'}}</view><view class="val good">{{it.answer}}</view></view>
     </view>
+    <view wx:if="{{!it.explaining || it.userFixed}}" class="edit" bindtap="edit" hover-class="press" aria-role="button"><view class="nib"></view>批错了？改一下</view>
 
     <view wx:if="{{it.verdict === 'unsure'}}" class="ask">
       <view class="ask-t">这处我拿不准，请你看一眼</view>
@@ -17,7 +18,7 @@
 
     <view wx:if="{{waiting}}" class="think"><view class="skeleton" style="height: 44rpx; width: 60%"></view><view class="skeleton" style="height: 120rpx; margin-top: 20rpx"></view><view class="sub" style="margin-top: 16rpx">正在写讲解</view></view>
     <block wx:else>
-      <view wx:if="{{it.cause && (it.verdict === 'wrong' || it.verdict === 'unsure')}}" class="sec"><view class="sec-h"><text class="hl">{{it.verdict === 'wrong' ? '错在哪' : '说明'}}</text><text wx:if="{{it.errorType && it.verdict === 'wrong'}}" class="kind">{{it.errorType}}</text></view><view class="body">{{it.cause}}</view></view>
+      <view wx:if="{{it.cause && (it.verdict === 'wrong' || it.verdict === 'unsure')}}" class="sec"><view class="sec-h"><text class="hl">{{it.verdict === 'wrong' && !doubt ? '错在哪' : '说明'}}</text><text wx:if="{{it.errorType && it.verdict === 'wrong'}}" class="kind">{{it.errorType}}</text></view><view class="body">{{it.cause}}</view><view wx:if="{{doubt}}" class="sub" style="margin-top: 16rpx">AI 算的和你说的不一样，先以你说的为准。再看一眼照片，要改回来点上面的「批错了」。</view></view>
       <view wx:if="{{(it.hint || it.verdict === 'blank') && it.verdict !== 'correct'}}" class="sec"><view class="sec-h"><text class="hl">先想一想</text></view><view class="body">{{it.hint || '先把题目读一遍，圈出已经知道的条件，想想第一步可以做什么。'}}</view>
         <view wx:if="{{it.verdict === 'blank'}}" class="sub" style="margin-top: 16rpx">没写的题不直接给答案。写完再拍一次，马上帮你批。</view></view>
 
@@ -44,7 +45,6 @@
       <view wx:if="{{canMore}}" class="btn btn-line {{making ? 'wait' : ''}}" bindtap="practice" hover-class="press" aria-role="button">{{making ? '正在出题' : it.practices.length ? '再来一道' : '出一道同类题'}}</view>
     </view>
 
-    <view wx:if="{{it.verdict !== 'unsure'}}" class="link" bindtap="wrongCall" aria-role="button">批错了？点这里改</view>
     <view class="ai-note">讲解由 AI 生成，仅供参考</view>
   </view>
 </view>
@@ -53,4 +53,4 @@
   <view wx:if="{{can}}" class="btn btn-line grow {{it.done ? 'done' : ''}}" bindtap="toggle" hover-class="press" aria-role="button"><view wx:if="{{it.done}}" class="mini-tick"></view>{{it.verdict === 'blank' ? (it.done ? '补好了' : '我补好了') : it.done ? '划掉了' : '会了，划掉'}}</view>
   <view wx:if="{{!pos.one}}" class="btn grow" bindtap="next" hover-class="press" aria-role="button">{{pos.next ? '下一处' : can ? '看完了' : end}}</view>
 </view>
-<choice show="{{fixing}}" title="批错了？" note="改了马上生效，也会帮我们批得更准" items="{{options}}" bind:pick="picked" bind:close="unfix" />
+<fixer show="{{fixing}}" item="{{it}}" pic="{{pic}}" saving="{{saving}}" bind:save="change" bind:close="unfix" />

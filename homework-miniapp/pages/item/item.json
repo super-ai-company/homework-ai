@@ -1,1 +1,1 @@
-{ "navigationBarTitleText": "讲解", "navigationBarBackgroundColor": "#FFFFFF", "usingComponents": { "cut": "/components/cut/cut", "choice": "/components/choice/choice" } }
+{ "navigationBarTitleText": "讲解", "navigationBarBackgroundColor": "#FFFFFF", "usingComponents": { "cut": "/components/cut/cut", "fixer": "/components/fixer/fixer" } }

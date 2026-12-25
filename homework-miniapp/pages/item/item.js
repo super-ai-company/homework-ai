@@ -2,11 +2,10 @@ const api = require('../../utils/api');
 const demo = require('../../utils/demo');
 const F = require('../../utils/format');
 const steps = require('../../utils/steps');
-const RIGHT = { key: 'correct', text: '其实写对了' }, WRONG = { key: 'wrong', text: '其实写错了' };
 const NEXT = { result: '看完了，回到照片', mistakes: '看完了，回到错题本', home: '看完了' };
 
 Page({
-  data: { it: null, pos: { one: true }, can: false, canMore: true, mark: [], error: '', waiting: false, opened: 0, shown: {}, making: false, fixing: false, options: [], turn: 0, end: '看完了' },
+  data: { it: null, doubt: false, pos: { one: true }, can: false, canMore: true, mark: [], error: '', waiting: false, opened: 0, shown: {}, making: false, fixing: false, saving: false, pic: null, turn: 0, end: '看完了' },
   onLoad(q) { this.go(q.id); },
   onUnload() { clearTimeout(this.timer); this.id = ''; },
 
@@ -26,11 +25,16 @@ Page({
     return (ready && ready.then ? ready.catch(get) : get()).then((it) => {
       if (id !== this.id) return;
       this.show(it);
-      if (it.explaining) this.timer = setTimeout(() => this.load(), 1500);
-      else this.peek();
+      if (!this.follow(it)) this.peek();
     }).catch((e) => { if (id === this.id) this.setData({ error: this.data.it ? '' : e.message }); });
   },
   again() { this.setData({ error: '' }); this.load(); },
+  /** 讲解还在写，过一会儿再来看 */
+  follow(it) {
+    clearTimeout(this.timer);
+    if (it.explaining) this.timer = setTimeout(() => this.load(), 1500);
+    return it.explaining;
+  },
   /** 先把下一处取回来，点「下一处」时不用等 */
   peek() {
     const next = this.data.pos.next;
@@ -47,7 +51,7 @@ Page({
     it.steps = it.steps.map(F.math);
     it.practices = it.practices.map(sum);
     this.setData({
-      it, error: '', can: !(it.explaining && !it.cause && !it.hint) && (it.verdict === 'blank' || (it.verdict === 'wrong' && !!it.mistakeId)), waiting: it.explaining && !it.cause && !it.hint, canMore: more(it.practices), turn: fresh ? 1 - this.data.turn : this.data.turn,
+      it, error: '', doubt: it.errorType === '请再核对', can: !(it.explaining && !it.cause && !it.hint) && (it.verdict === 'blank' || (it.verdict === 'wrong' && !!it.mistakeId)), waiting: it.explaining && !it.cause && !it.hint, canMore: more(it.practices), turn: fresh ? 1 - this.data.turn : this.data.turn,
       mark: [{ id: it.id, verdict: it.verdict, x0: b[0], y0: b[1], x1: b[2], y1: b[3] }]
     });
     if (fresh) wx.pageScrollTo({ scrollTop: 0, duration: 0 });
@@ -73,26 +77,27 @@ Page({
     }).catch(F.toast).then(() => { this.saving = false; });
   },
 
-  fix(e) { this.change(e.currentTarget.dataset.v); },
-  wrongCall() {
-    const v = this.data.it.verdict;
-    this.setData({ fixing: true, options: v === 'correct' ? [WRONG] : v === 'wrong' ? [RIGHT] : [RIGHT, WRONG] });
-  },
+  fix(e) { this.change({ detail: { verdict: e.currentTarget.dataset.v } }); },
+  edit() { const it = this.data.it; this.setData({ fixing: true, pic: { src: it.strip, crop: it.crop || [], ratio: it.stripRatio, box: it.stripBox } }); },
   unfix() { this.setData({ fixing: false }); },
-  picked(e) { this.unfix(); this.change(e.detail.key); },
-  change(v) {
-    const id = this.id;
-    this.src.fix(id, v).then((it) => {
+  /** 改完以家长的为准，讲解照着重写 */
+  change(e) {
+    const id = this.id, d = e.detail;
+    if (this.data.saving) return;
+    this.setData({ saving: true });
+    this.src.fix(id, d).then((it) => {
+      this.setData({ fixing: false });
       if (id !== this.id) return;
+      wx.showToast({ title: F.fixed(d.verdict), icon: 'none' });
+      if (d.verdict === 'skip') { const next = this.data.pos.next; steps.drop(id); if (next) this.go(next); else this.next(); return; }
       this.show(it);
-      wx.showToast({ title: v === 'correct' ? '改成对了' : '已收进错题本', icon: 'none' });
-      if (v === 'wrong' && !it.cause) this.explain();
-    }).catch(F.toast);
+      this.follow(it);
+    }).catch(F.toast).then(() => this.setData({ saving: false }));
   },
   explain() {
     const id = this.id;
     this.setData({ waiting: true });
-    this.src.explain(id).then((it) => this.show(it)).catch((e) => { if (id === this.id) this.setData({ waiting: false }); F.toast(e); });
+    this.src.explain(id).then((it) => { if (id === this.id) { this.show(it); this.follow(it); } }).catch((e) => { if (id === this.id) this.setData({ waiting: false }); F.toast(e); });
   },
 
   practice() {

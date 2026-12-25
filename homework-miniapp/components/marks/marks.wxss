@@ -9,6 +9,8 @@
 .unsure0, .unsure1 { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cpath%20d='M120%208C60%202%2010%2020%208%2050C6%2084%2070%2096%20120%2092C170%2088%20196%2068%20192%2044C188%2016%20130%204%2084%2014'%20fill='none'%20stroke='%23C77400'%20stroke-width='2.2'%20stroke-linecap='round'%20vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
 .checking0, .checking1 { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%20200%20100'%20preserveAspectRatio='none'%3E%3Cpath%20d='M70%2010C130%200%20194%2018%20193%2048C192%2082%20130%2097%2080%2092C32%2087%204%2070%207%2044C11%2018%2066%206%20128%2012'%20fill='none'%20stroke='%2351606F'%20stroke-width='1.8'%20stroke-linecap='round'%20vector-effect='non-scaling-stroke'%20stroke-dasharray='5%205'/%3E%3C/svg%3E"); animation: think 1.3s ease-in-out infinite; }
 .blank0, .blank1 { border: 3rpx dashed #2F66AD; border-radius: 8rpx; background-color: rgba(47,102,173,.08); }
+.skip0, .skip1 { border: 3rpx dashed #66727F; border-radius: 8rpx; background-color: rgba(255,255,255,.55); }
+.off { position: absolute; left: 0; top: -36rpx; padding: 0 10rpx; border-radius: 6rpx; font-size: 24rpx; line-height: 32rpx; white-space: nowrap; color: #fff; background: #66727F; }
 .glow { position: absolute; left: 4%; top: 12%; width: 92%; height: 76%; border-radius: 40rpx; background: var(--marker); opacity: .55; mix-blend-mode: multiply; }
 .q { position: absolute; right: -14rpx; top: -16rpx; width: 32rpx; height: 32rpx; border-radius: 50%; background: #C77400; color: #fff; font-size: 24rpx; line-height: 32rpx; text-align: center; font-weight: 700; }
 .hit { position: absolute; }

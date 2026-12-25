@@ -45,6 +45,8 @@ eq("算式以程序为准；重叠带不重复；确认错的才判错", brief(p
 eq("记下实际应答的模型", sql("select distinct model from hw_ai_call where ok=1"), "fake → fake-real")
 eq("错题自动进错题本", len(req("GET", f"/api/mp/mistakes?childId={kid}", token=tok)[1]["list"]), 2)
 wid = p["items"][1]["id"]
+W = "商店有5箱苹果，每箱12个，卖出18个，还剩多少个？"; p = run(top=[head([it(W, "5×12=60 60-18=32（个）", "correct", 100), it(W, "5×12=60 60-18=41（个）", "correct", 200)])], explain=[ex((1, "5×12=60 60-18=32（个）", "wrong", "42"), (2, "5×12=60 60-18=42（个）", "correct", "42"))])
+eq("过程里算不通的等式：不放过，也不冤枉，复核说了算", brief(p), [("wrong", "42"), ("correct", "42")])
 p = run(top=[head([it("甲题", "x", "wrong", 100, "y"), it("乙题", "x", "wrong", 200, "y")])], explain=[ex((1, "x", "correct", "x"), (2, "x", "correct", "x")), ex((1, "x", "correct", "x"), (2, "x", "unsure", "x"))])
 eq("两次说对就翻案，否则请看一眼", [i["verdict"] for i in p["items"]], ["correct", "unsure"])
 many = [it(f"第{i}题", "x", "wrong", 60 + 30 * i, "y") for i in range(12)]; alls = ex(*[(i, "x", "correct", "x") for i in range(1, 13)]); p = run(top=[head(many)], explain=[alls]); eq("争议题超过 10 道也全部裁决", [i["verdict"] for i in p["items"]], ["correct"] * 12)
@@ -82,6 +84,33 @@ ms = req("GET", f"/api/mp/mistakes?childId={kid}&subject=%E8%AF%AD%E6%96%87", to
 eq("作文错处不出练习题", req("POST", f"/api/mp/items/{p['items'][0]['id']}/practice", {}, tok), (400, "ESSAY"))
 p = run(top=[head(essay=True)], bottom=[head()], essay=[{"json": {"items": [], **R}}]); eq("没有错字的作文也算批完", (p["status"], p["items"], p["review"]["praise"]), ("done", [], ["好"]))
 plan(practice=[{"json": {"stem": "17+25=", "answer": "41", "steps": ["乱"]}}]); eq("练习题答案算错时程序改正", req("POST", f"/api/mp/items/{wid}/practice", {}, tok)[1]["answer"], "42")
+# 家长改批改：以家长说的为准，讲解照着重写
+def fx(**k): return {"json": {"agree": True, "no": "二(1)", "stem": "读题", "student": "甲", "answer": "机器算的", "box": [0, 0, 0, 0], "errorType": "概念不清", "knowledge": "填空", "cause": "家长说得对", "hint": "想一想", "steps": ["一", "二"], **k}}
+def fix(i, v, **k): return req("PUT", f"/api/mp/items/{i}/verdict", {"verdict": v, **k}, tok)[1]
+def told(i, limit=15):
+    t = time.time()
+    while (r := req("GET", f"/api/mp/items/{i}", token=tok)[1])["explaining"] and time.time() - t < limit: time.sleep(.2)
+    return r
+place = lambda i: [int(v) for v in sql(f"select x0,y0,x1,y1 from hw_item where id={i}").split()]
+back = lambda i: sql(f"select ai_verdict,user_verdict,content from hw_feedback where item_id={i} order by id desc limit 1")
+p = run(top=[head([it("读题", "甲", "correct", 100), it("甲题", "x", "wrong", 200, "y"), it("乙题", "7", "correct", 300)])], explain=[ex((2, "x", "wrong", "y"))]); hf = int(sql(f"select homework_id from hw_page where id={p['id']}")); c1, w2, c3 = [i["id"] for i in p["items"]]
+cnt = lambda: {k: v for k, v in req("GET", f"/api/mp/homeworks/{hf}", token=tok)[1]["counts"].items() if v}
+plan(fixed=[{**fx(), "delay": 1}]); r = fix(c1, "wrong", answer="乙"); eq("AI 说对、家长说错：立即算错，讲解在后台写", (r["verdict"], r["answer"], r["cause"], r["explaining"], r["mistakeId"] is not None), ("wrong", "乙", "", True, True))
+eq("整页里也看得出还在写", [i["writing"] for i in page(hf)["items"]], [True, False, False])
+r = told(c1); eq("讲解照家长的答案写，不被机器盖掉", (r["answer"], r["cause"], r["steps"], r["knowledge"]), ("乙", "家长说得对", ["一", "二"], "填空")); eq("后台看得到改了什么", back(c1), "correct\twrong\t正确答案：甲 → 乙")
+fix(c1, "correct"); r = fix(c1, "blank"); eq("改成没写：不露答案，也不在错题本", (r["verdict"], r["answer"], r["student"], r["cause"], r["steps"], r["mistakeId"]), ("blank", "", "", "", [], None)); told(c1)
+r = fix(w2, "skip"); eq("去掉记号：不计数", (r["verdict"], cnt()), ("skip", {"correct": 1, "blank": 1})); r = fix(w2, "wrong"); eq("反悔放回来：原来的讲解还在，不用重写", (r["cause"], r["explaining"], cnt()), ("因为wrong", False, {"correct": 1, "wrong": 1, "blank": 1}))
+fix(w2, "correct"); eq("改过又改回来：就当没改过", (fix(w2, "wrong")["cause"], sql(f"select user_fixed,(select count(*) from hw_feedback where item_id={w2}) from hw_item where id={w2}")), ("因为wrong", "0\t0"))
+plan(fixed=[fx(agree=False, cause="我算出来也是这个")]); fix(c3, "wrong"); r = told(c3); eq("模型不同意：结论听家长的，但把话说明白", (r["verdict"], r["errorType"], r["cause"]), ("wrong", "请再核对", "我算出来也是这个")); eq("说错了又没给答案：不拿孩子写的当答案", r["answer"], "机器算的")
+plan(fixed=[{**fx(cause="过时的"), "delay": 1.5}]); fix(w2, "wrong", student="z"); fix(w2, "correct"); time.sleep(2.5); r = told(w2); eq("写讲解时又改了：过时的那版不要", (r["verdict"], r["student"], r["cause"]), ("correct", "z", ""))
+plan(fixed=[fx(box=[420, 140, 560, 175], stem="漏掉的题", answer="4")]); r = req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 500, "y": 160, "verdict": "wrong"}, tok)[1]; own = r["id"]; r = told(own)
+eq("AI 漏批的补一处：题目、答案、讲解自动补齐，圈贴到字上", (r["own"], r["stem"], r["student"], r["answer"], r["cause"], place(own)), (True, "漏掉的题", "甲", "4", "家长说得对", [420, 140, 560, 175]))
+eq("补的按位置排进去", [i["id"] for i in page(hf)["items"]], [c1, own, w2, c3]); eq("补的也进错题本", int(sql(f"select count(*) from hw_mistake where item_id={own}")), 1); eq("后台知道是漏批", back(own)[:10], "none\twrong\t"[:10])
+plan(fixed=[fx(stem="7×8=", answer="55", box=[900, 900, 950, 930])]); r = told(req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 200, "y": 500, "verdict": "wrong"}, tok)[1]["id"]); eq("补的是算式：答案以程序算的为准；模型指偏了就不挪圈", (r["answer"], place(r["id"])), ("56", [145, 483, 255, 517]))
+eq("自己补的去掉：真的去掉", (fix(own, "skip")["verdict"], req("GET", f"/api/mp/items/{own}", token=tok)[0], int(sql(f"select count(*) from hw_mistake where item_id={own}"))), ("skip", 404, 0))
+plan(fixed=[{"http": 500}]); r = req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 700, "y": 700, "verdict": "wrong", "answer": "8"}, tok)[1]; r = told(r["id"], 30); eq("讲解没写成：判定照样算数", (r["verdict"], r["answer"], r["cause"]), ("wrong", "8", "")); plan(fixed=[fx()]); eq("再要一次就有", req("POST", f"/api/mp/items/{r['id']}/explain", {}, tok)[1]["cause"], "家长说得对")
+eq("改过的页能导出", req("GET", req("GET", f"/api/mp/pages/{p['id']}/export", token=tok)[1]["url"])[1][:3], b"\xff\xd8\xff")
+p = run(top=[head(photo="not_homework")], bottom=[head(photo="not_homework")]); r = req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 300, "y": 300, "verdict": "correct"}, tok)[1]; eq("AI 没批成的页，家长自己批", (p["status"], r["verdict"], sql(f"select status,error_code from hw_page where id={p['id']}")), ("failed", "correct", "done"))
 # 弄懂的进度
 plan(top=[head([it("甲", "x", "wrong", 100, "y"), it("乙", "", "blank", 200, "y"), it("丙", "z", "correct", 300)])], explain=[ex((1, "x", "wrong", "y"), (2, "", "blank", "y"))], practice=[{"json": {"stem": "1+2=", "answer": "3", "steps": ["数一数"]}}])
 hp = submit(); p = wait(hp); w1, b1 = p["items"][0]["id"], p["items"][1]["id"]

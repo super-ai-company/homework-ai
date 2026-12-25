@@ -26,6 +26,8 @@ public class Grader {
     public record Essay(List<EssayItem> items, List<Item> more, Map<String, Object> review) {}
     public record Explain(int seq, String student, String verdict, String answer, String errorType, String knowledge, String cause, String hint, List<String> steps) {}
     public record Practice(String stem, String answer, List<String> steps) {}
+    /** agree=false：模型核对后仍觉得孩子没写错。结论还是听家长的，但要把话说明白，不编造错误 */
+    public record Fixed(boolean agree, String no, String stem, int[] box, Explain say) {}
 
     private final AiClient ai;
     private final ObjectMapper mapper;
@@ -126,7 +128,7 @@ public class Grader {
         if (exact != null) {
             verdict = exact ? "correct" : "wrong";
             answer = String.valueOf(Arithmetic.value(stem));
-        }
+        } else if (!essay && verdict.equals("correct") && Arithmetic.slip(student)) verdict = "unsure"; // 过程里有等式算不通：可能是读错字，交给复核再看
         if (verdict.equals("correct") && answer.isEmpty()) answer = student;
         return new Item(seq, text(n, "no", 40), stem, student, answer, verdict, box, text(n, "note", 500), essay ? "essay" : "");
     }
@@ -153,6 +155,27 @@ public class Grader {
                         ERROR_TYPES.contains(et) ? et : "", text(n, "knowledge", 30), text(n, "cause", 1000), text(n, "hint", 1000), list(n.path("steps"))));
             }
             return out;
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new AiException("bad_input");
+        }
+    }
+
+    /** 家长改过或补上的一处：结论听家长的，模型只负责读题和讲解。 */
+    public Fixed fixed(byte[] jpeg, int grade, String subject, Item it, Long pageId, int timeoutSeconds) {
+        try {
+            boolean blank = it.verdict().equals("blank"), essay = it.kind().equals("essay");
+            Map<String, Object> facts = new LinkedHashMap<>();
+            facts.put("no", it.no());
+            facts.put("stem", it.stem());
+            facts.put("student", it.student());
+            facts.put("answer", blank ? "" : it.answer());
+            JsonNode r = ai.json("fixed", Prompts.VERSION, Prompts.render("fixed", Map.of("grade", Prompts.grade(grade), "subject", subject, "box", mapper.writeValueAsString(it.box()),
+                    "verdict", blank ? "没写" : essay ? "写错了。这是作文里的一处错字或病句，student 只抄出错的那个词，answer 写改正后的，stem 写错误种类" : "写错了",
+                    "facts", mapper.writeValueAsString(facts))), jpeg, pageId, timeoutSeconds, 8000);
+            String et = r.path("errorType").asText("");
+            return new Fixed(r.path("agree").asBoolean(true), text(r, "no", 40), text(r, "stem", 1000), box(r.path("box")),
+                    new Explain(it.seq(), blank ? "" : text(r, "student", 1000), it.verdict(), blank ? "" : text(r, "answer", 1000), ERROR_TYPES.contains(et) ? et : "",
+                            text(r, "knowledge", 30), blank ? "" : text(r, "cause", 1000), text(r, "hint", 1000), blank ? List.of() : list(r.path("steps"))));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new AiException("bad_input");
         }

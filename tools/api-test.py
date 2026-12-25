@@ -67,7 +67,7 @@ def main():
     eq("没写的题不给答案（整页）", (it[1]["verdict"], it[1]["answer"]), ("blank", ""))
     one = req("GET", f"/api/mp/items/{ids[1]}", token=a)[1]
     eq("没写的题不给答案（单题）", (one["answer"], one["steps"]), ("", []))
-    for w, m, p, body in [("看作业", "GET", f"homeworks/{hid}", None), ("删作业", "DELETE", f"homeworks/{hid}", None), ("看题", "GET", f"items/{ids[0]}", None), ("改判", "PUT", f"items/{ids[0]}/verdict", {"verdict": "correct"}), ("出题", "POST", f"items/{ids[0]}/practice", {}), ("重批", "POST", f"pages/{pid}/retry", {}), ("看错题本", "GET", f"mistakes?childId={kid}", None)]:
+    for w, m, p, body in [("看作业", "GET", f"homeworks/{hid}", None), ("删作业", "DELETE", f"homeworks/{hid}", None), ("看题", "GET", f"items/{ids[0]}", None), ("改判", "PUT", f"items/{ids[0]}/verdict", {"verdict": "correct"}), ("补一处", "POST", f"pages/{pid}/items", {"x": 500, "y": 500, "verdict": "wrong"}), ("出题", "POST", f"items/{ids[0]}/practice", {}), ("重批", "POST", f"pages/{pid}/retry", {}), ("看错题本", "GET", f"mistakes?childId={kid}", None)]:
         eq("不能对别人：" + w, req(m, "/api/mp/" + p, body, b)[0], 404)
     eq("别人的作业列表是空的", req("GET", f"/api/mp/homeworks?childId={kid}", token=b), (200, []))
     img = d["pages"][0]["image"]
@@ -83,7 +83,16 @@ def main():
     eq("改判进后台", sql(f"select ai_verdict,user_verdict from hw_feedback where item_id={ids[0]}"), "wrong\tcorrect")
     r = req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "wrong"}, a)[1]
     eq("改回错：回到错题本，撤销反馈", (r["verdict"], r["mistakeId"] is not None, sql(f"select count(*) from hw_feedback where item_id={ids[0]}")), ("wrong", True, "0"))
-    eq("乱填判定", req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "blank"}, a)[0], 400)
+    eq("乱填判定", req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "unsure"}, a), (400, "VERDICT_INVALID"))
+    eq("字写太多", req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "wrong", "answer": "九" * 201}, a), (400, "TEXT_TOO_LONG"))
+    eq("写的和答案一样还说错", req("PUT", f"/api/mp/items/{ids[0]}/verdict", {"verdict": "wrong", "answer": "3"}, a), (400, "SAME_TEXT"))
+    extra = lambda **k: req("POST", f"/api/mp/pages/{pid}/items", {"x": 500, "y": 700, "verdict": "correct", **k}, a)
+    eq("补在照片外面", extra(y=1001), (400, "PLACE_INVALID")); eq("补的时候乱填判定", extra(verdict="skip"), (400, "VERDICT_INVALID"))
+    own = extra()[1]; eq("补一处对的：立即算数", (own["verdict"], own["own"], req("GET", f"/api/mp/homeworks/{hid}", token=a)[1]["counts"]["correct"]), ("correct", True, 2))
+    eq("贴边也不出界", [sql(f"select x0>=0,y0>=0,x1<=1000,y1<=1000,x1-x0,y1-y0 from hw_item where id={r['id']}").split() for r in (extra(x=0, y=0)[1], extra(x=1000, y=1000)[1])], [["1"] * 4 + ["110", "34"]] * 2)
+    sql(f"update hw_page set status='explaining' where id={pid}"); eq("还没批完先不能补", extra(), (400, "NOT_READY")); sql(f"update hw_page set status='done' where id={pid}")
+    for _ in range(37): extra()
+    eq("一页最多补 40 处", extra(), (400, "TOO_MANY"))
     eq("不能划掉别人的错题", req("PUT", f"/api/mp/mistakes/{r['mistakeId']}", {"mastered": True}, b)[0], 404)
     eq("不存在的地址", req("GET", "/nothing")[0], 404)
     eq("编号乱填", req("GET", "/api/mp/items/abc", token=a)[0], 400)

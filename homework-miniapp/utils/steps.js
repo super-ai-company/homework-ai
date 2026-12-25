@@ -4,6 +4,8 @@ const at = (id) => ids.findIndex((x) => String(x) === String(id));
 
 module.exports = {
   start(list, source) { ids = list.slice(); from = source || ''; },
+  /** 这处去掉了，前后接上 */
+  drop(id) { ids = ids.filter((x) => String(x) !== String(id)); },
   /** 这道题在一串里的位置；不在串里就没有上一处下一处 */
   around(id) {
     const i = at(id), one = i < 0 || ids.length < 2;
