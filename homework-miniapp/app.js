@@ -1,4 +1,5 @@
 const api = require('./utils/api');
+const { confirm } = require('./utils/format');
 
 App({
   globalData: { me: null, childId: 0, shots: [] },
@@ -6,7 +7,8 @@ App({
   onLaunch() {
     this.globalData.childId = wx.getStorageSync('hw_child') || 0;
     const m = wx.getUpdateManager && wx.getUpdateManager();
-    if (m) m.onUpdateReady(() => m.applyUpdate());
+    // 先问再重启：重启会丢掉还没开始批的照片。取消也不耽误，微信下次冷启动自己换成新版
+    if (m) m.onUpdateReady(() => confirm('有新版本', '现在重启就能用上，还没开始批的照片要重新选。先取消也行，下次重新打开会自动更新。', '现在重启').then((ok) => { if (ok) m.applyUpdate(); }));
   },
 
   refresh() { return api.me().then((me) => this.take(me)); },

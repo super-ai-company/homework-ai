@@ -23,6 +23,7 @@ E2	打印重练卷（A4 PDF，答案另起一页）	miniapp	done	-	家长端功�
 E3	本周小结	miniapp	done	-	家长端功能
 F1	删除单次作业、删除孩子、注销清空	miniapp	done	-	家长端功能
 F2	隐私说明、使用条款、AI 批改说明	miniapp	done	-	家长端功能
+F3	有新版本先问一声再重启，不丢正在选的照片	miniapp	done	-	家长端功能
 G1	用量、失败原因、模型耗时	admin	-	done	运营功能，家长不需要看
 A4	示例作业：没有照片也能看批完什么样，不联网	miniapp	done	-	家长端功能
 B6	一处一处看：上一处、下一处，不用来回退	miniapp	done	-	家长端功能

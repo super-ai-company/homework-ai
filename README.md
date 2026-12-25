@@ -27,7 +27,8 @@ node tools/preview/states.mjs /tmp/states # 每页各种状态截图，查溢出
 5. 改 `homework-miniapp/utils/config.js` 的正式域名和 `project.config.json` 的 AppID。
 6. 小程序后台填《用户隐私保护指引》：相册/摄像头、上传的图片；内容照小程序内「隐私说明」。
 7. 服务器删掉 `secrets/homework.wechat.trial-key`，加 `homework.wechat.app-secret`。
-8. 上传、提审、发布。
+8. 上传、提审、发布。上传前在微信开发者工具勾「编译模式 → 下次编译模拟更新」，看「有新版本」弹不弹；开发版和体验版测不了更新。
+9. 发布后在项目目录跑 `~/LocalEnv/bin/xm-launch`，照它给的下一条命令做，全部打勾才算上线：官网一页（介绍、小程序码、隐私、支持）、公司首页 xmanx.com、提交收录。官网第一次公开前，样片先给老板看。
 
 ### 提审时照着填
 - 名称：红勾勾（以微信可注册为准）。简介：拍一张孩子写完的作业，红笔批在照片上，讲清错在哪，自动整理错题本。
