@@ -54,8 +54,8 @@ public class AiClient {
     private Map<String, Object> params(String name, String json) {
         if (json == null || json.isBlank()) return Map.of();
         try {
-            return mapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {});
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            return java.util.Objects.requireNonNull(mapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<LinkedHashMap<String, Object>>() {}));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException | NullPointerException e) {
             throw new IllegalStateException("homework.ai." + name + " 不是合法的 JSON 对象");
         }
     }

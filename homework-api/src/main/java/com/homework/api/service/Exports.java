@@ -60,7 +60,7 @@ public class Exports {
             long fixed = db.count("SELECT COUNT(*) FROM hw_item WHERE page_id=? AND user_fixed=1", pageId);
             String right = tally(items) + (fixed == 0 ? "AI 生成，仅供参考" : "AI 生成，家长改过 " + fixed + " 处");
             float room = w * .97f - (w * .03f + foot * 2.7f); // 左边留给「红勾勾」
-            if (g.getFontMetrics().stringWidth(right) > room) g.setFont(pen.font(foot * .4f * room / g.getFontMetrics().stringWidth(right)));
+            if (g.getFontMetrics().stringWidth(right) > room) g.setFont(pen.font(Math.max(8, foot * .4f * room / g.getFontMetrics().stringWidth(right))));
             g.drawString(right, w * .97f - g.getFontMetrics().stringWidth(right), base);
             g.dispose();
             return Images.jpeg(out, .88);

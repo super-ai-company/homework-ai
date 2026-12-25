@@ -28,7 +28,7 @@ import java.util.concurrent.Semaphore;
 @Component
 public class SecondLook {
     private static final Logger log = LoggerFactory.getLogger(SecondLook.class);
-    private static final int PAGES = 2, STALE_MINUTES = 8, GIVE_UP_ATTEMPTS = 7, BATCH = 10;
+    private static final int PAGES = 2, STALE_MINUTES = 8, TRIES = 3, BATCH = 10;
 
     private final Db db;
     private final Images images;
@@ -79,9 +79,9 @@ public class SecondLook {
     }
 
     private Map<String, Object> claim() {
-        for (var p : db.list("SELECT id,recheck,attempts FROM hw_page WHERE status IN ('explaining','done') AND ((recheck=1 AND recheck_at<=NOW(3)) OR (recheck=2 AND recheck_at<NOW(3)-INTERVAL " + STALE_MINUTES + " MINUTE)) ORDER BY recheck_at LIMIT 5")) {
-            boolean over = Db.i(p.get("attempts")) >= GIVE_UP_ATTEMPTS; // 反复让服务崩掉的，不再看
-            if (db.update("UPDATE hw_page SET recheck=?,recheck_at=NOW(3),attempts=attempts+1 WHERE id=? AND recheck=? AND attempts=?", over ? 4 : 2, p.get("id"), p.get("recheck"), p.get("attempts")) == 1 && !over)
+        for (var p : db.list("SELECT id,recheck,looks FROM hw_page WHERE status IN ('explaining','done') AND ((recheck=1 AND recheck_at<=NOW(3)) OR (recheck=2 AND recheck_at<NOW(3)-INTERVAL " + STALE_MINUTES + " MINUTE)) ORDER BY recheck_at LIMIT 5")) {
+            boolean over = Db.i(p.get("looks")) >= TRIES; // 试够了；反复让服务崩掉的也停在这里
+            if (db.update("UPDATE hw_page SET recheck=?,recheck_at=NOW(3),looks=looks+1 WHERE id=? AND recheck=? AND looks=?", over ? 4 : 2, p.get("id"), p.get("recheck"), p.get("looks")) == 1 && !over)
                 return db.one("SELECT p.*,h.grade FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE p.id=?", p.get("id"));
         }
         return null;
@@ -102,7 +102,7 @@ public class SecondLook {
             Thread.currentThread().interrupt(); // 停机：留着，重启后再看
         } catch (RuntimeException e) {
             if (db.count("SELECT COUNT(*) FROM hw_page WHERE id=?", id) == 0) return; // 作业中途被删
-            boolean again = e instanceof AiException && Db.i(page.get("attempts")) < 4;
+            boolean again = e instanceof AiException && Db.i(page.get("looks")) < TRIES;
             if (e instanceof AiException) log.warn("细看没成 page={} {} 再试={}", id, e.getMessage(), again);
             else log.error("细看异常 page={}", id, e);
             db.update("UPDATE hw_page SET recheck=?,recheck_at=NOW(3)+INTERVAL 12 SECOND WHERE id=? AND recheck=2", again ? 1 : 4, id);

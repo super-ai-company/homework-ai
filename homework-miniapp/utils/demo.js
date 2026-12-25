@@ -31,6 +31,7 @@ function item(id) {
   return later(it);
 }
 function fix(id, d) {
+  if (!find(id)) return item(id);
   if (d.verdict === 'skip' && find(id).own) { own = own.filter((o) => o.id !== id); return later({ id, verdict: 'skip' }); }
   const p = { verdict: d.verdict, done: false };
   ['student', 'answer'].forEach((k) => { if (d[k] !== undefined) { p[k] = d[k]; p.words = true; } });

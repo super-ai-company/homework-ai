@@ -58,8 +58,9 @@ p = run(top=[head(rotate=90), head([it("1+1=", "2", "correct", 100)])], bottom=[
 eq("横拍自动转正，宽高对调", (p["status"], p["width"] > p["height"], len(p["items"])), ("done", True, 1))
 key = sql(f"select image_key from hw_page where id={p['id']}")
 eq("转正后旧图删掉", (len(list((ROOT / key.split('/')[0]).glob('*.jpg'))), int(sql("select count(*) from hw_page"))), (int(sql("select count(*) from hw_page")),) * 2)
+p = run(top=[head(rotate=90), head(rotate=180), head([it("1+1=", "2", "correct", 100)])], bottom=[head(rotate=90), head(rotate=180), head()]); eq("第一次转错方向：再转一次就好", (p["status"], len(p["items"]), log()["top"]), ("done", 1, 3))
 p = run(top=[head(rotate=90)], bottom=[head(rotate=90)])
-eq("模型一直说歪也只转一次", (p["status"], p["errorCode"]), ("failed", "NOT_HOMEWORK"))
+eq("模型一直说歪：最多转两次", (p["status"], p["errorCode"]), ("failed", "NOT_HOMEWORK"))
 p = run(top=[head([it("甲题", "x", "wrong", 100, "y")])], explain=[{"http": 500}])
 eq("复核一直不成：先交对错，没核实的不说错", (p["status"], p["explained"], [i["verdict"] for i in p["items"]]), ("done", False, ["unsure"]))
 plan(explain=[ex((1, "x", "wrong", "y"))]); time.sleep(1); r = req("POST", f"/api/mp/items/{p['items'][0]['id']}/explain", {}, tok)[1]
@@ -103,6 +104,7 @@ r = fix(w2, "skip"); eq("去掉记号：不计数", (r["verdict"], cnt()), ("ski
 fix(w2, "correct"); eq("改过又改回来：就当没改过", (fix(w2, "wrong")["cause"], sql(f"select user_fixed,(select count(*) from hw_feedback where item_id={w2}) from hw_item where id={w2}")), ("因为wrong", "0\t0"))
 plan(fixed=[fx(agree=False, cause="我算出来也是这个")]); fix(c3, "wrong"); r = told(c3); eq("模型不同意：结论听家长的，但把话说明白", (r["verdict"], r["errorType"], r["cause"]), ("wrong", "请再核对", "我算出来也是这个")); eq("说错了又没给答案：不拿孩子写的当答案", r["answer"], "机器算的")
 plan(fixed=[{**fx(cause="过时的"), "delay": 1.5}]); fix(w2, "wrong", student="z"); fix(w2, "correct"); time.sleep(2.5); r = told(w2); eq("写讲解时又改了：过时的那版不要", (r["verdict"], r["student"], r["cause"]), ("correct", "z", ""))
+plan(fixed=[{**fx(cause="第一版"), "delay": 1.5}, fx(cause="第二版")]); fix(w2, "wrong", student="p"); time.sleep(.5); fix(w2, "wrong", student="q"); r = told(w2); eq("写讲解时又改了字：照最新的重写", (r["student"], r["cause"], log()["fixed"]), ("q", "第二版", 2))
 plan(fixed=[fx(box=[420, 140, 560, 175], stem="漏掉的题", answer="4")]); r = req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 500, "y": 160, "verdict": "wrong"}, tok)[1]; own = r["id"]; r = told(own)
 eq("AI 漏批的补一处：题目、答案、讲解自动补齐，圈贴到字上", (r["own"], r["stem"], r["student"], r["answer"], r["cause"], place(own)), (True, "漏掉的题", "甲", "4", "家长说得对", [420, 140, 560, 175]))
 eq("补的按位置排进去", [i["id"] for i in page(hf)["items"]], [c1, own, w2, c3]); eq("补的也进错题本", int(sql(f"select count(*) from hw_mistake where item_id={own}")), 1); eq("后台知道是漏批", back(own)[:10], "none\twrong\t"[:10])

@@ -179,7 +179,7 @@ public class Worker {
     private boolean grade(Map<String, Object> page, byte[] img) {
         long id = Db.num(page.get("id"));
         Sheet s = gradeHalves(page, img, true);
-        if (s.rotate != 0) { // 横着或倒着拍的：转正后重批一次，坐标和显示都用转正后的
+        for (int turn = 1; s.rotate != 0; turn++) { // 横着或倒着拍的：转正后重批，坐标和显示都用转正后的。模型偶尔说反方向，转完是倒的，再转一次
             String old = Db.s(page.get("imageKey"));
             Images.Saved up = images.rotate(old, s.rotate);
             if (db.update("UPDATE hw_page SET image_key=?,width=?,height=? WHERE id=? AND image_key=?", up.key(), up.width(), up.height(), id, old) == 0) {
@@ -188,7 +188,7 @@ public class Worker {
             }
             images.delete(old);
             page.put("imageKey", up.key());
-            s = gradeHalves(page, images.read(up.key()), false);
+            s = gradeHalves(page, images.read(up.key()), turn < 2);
         }
         // 半页空白没关系，半页看不清不行：不能悄悄少批半页
         boolean blurry = s.photos.contains("blurry"), ok = s.photos.contains("ok") && !blurry;
@@ -199,7 +199,7 @@ public class Worker {
         }
         page.put("essay", s.essay || s.items.stream().anyMatch(i -> i.kind().equals("essay")));
         boolean more = s.trouble > 0 || Boolean.TRUE.equals(page.get("essay"));
-        db.update("UPDATE hw_page SET status=?,explained=?,graded_at=NOW(),claimed_at=NOW(3),review=IF(?,JSON_OBJECT(),NULL),recheck=?,recheck_at=NOW(3),found=0 WHERE id=?", more ? "explaining" : "done", !more, page.get("essay"), grader.twoPass() ? 1 : 0, id);
+        db.update("UPDATE hw_page SET status=?,explained=?,graded_at=NOW(),claimed_at=NOW(3),review=IF(?,JSON_OBJECT(),NULL),recheck=?,recheck_at=NOW(3),looks=0,found=0 WHERE id=?", more ? "explaining" : "done", !more, page.get("essay"), grader.twoPass() ? 1 : 0, id);
         return more;
     }
 

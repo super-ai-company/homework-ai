@@ -436,7 +436,7 @@ public class Homeworks {
         if (unwritten(itemRow(uid, id)) && writing.add(id)) try {
             writers.execute(() -> {
                 try {
-                    write(uid, id);
+                    for (int k = 0; k < 3 && !write(uid, id); k++) log.info("写讲解时家长又改了，照最新的重写 item={}", id);
                 } catch (AiException | ApiException e) {
                     log.warn("改过的题讲解没写成 item={} {}", id, e.getMessage()); // 单题页有「讲讲这道题」可以再要一次
                 } catch (RuntimeException e) {
@@ -457,9 +457,11 @@ public class Homeworks {
                 && ("wrong".equals(r.get("verdict")) && Db.s(r.get("cause")).isEmpty() || "blank".equals(r.get("verdict")) && Db.s(r.get("hint")).isEmpty());
     }
 
-    /** 按家长的结论读题、写讲解。写的这会儿家长又改了，这一版就不要。 */
-    private void write(long uid, long id) {
+    /** 按家长的结论读题、写讲解。
+     * @return false 表示写的这会儿家长又改了，这一版没用上 */
+    private boolean write(long uid, long id) {
         var r = itemRow(uid, id);
+        if (!unwritten(r)) return true;
         useExtra(uid);
         Grader.Item it = toItem(r);
         var f = grader.fixed(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), it, Db.num(r.get("pageId")), 85);
@@ -470,10 +472,11 @@ public class Homeworks {
         var exact = blank || !it.answer().isEmpty() ? null : Arithmetic.value(stem); // 纯算式的答案以程序算的为准
         int[] b = "none".equals(r.get("aiVerdict")) && near(it.box(), f.box()) ? f.box() : it.box(); // 手指点得粗，圈要贴着字
         try {
-            if (db.update("UPDATE hw_item SET no=?,stem=?,student=?,answer=?,x0=?,y0=?,x1=?,y1=?,error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=? AND verdict=? AND student=? AND answer=?",
+            boolean used = db.update("UPDATE hw_item SET no=?,stem=?,student=?,answer=?,x0=?,y0=?,x1=?,y1=?,error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=? AND verdict=? AND student=? AND answer=?",
                     or(it.no(), f.no()), stem, or(it.student(), e.student()), or(it.answer(), exact != null ? exact.toString() : e.answer()), b[0], b[1], b[2], b[3], f.agree() ? e.errorType() : "请再核对",
-                    e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), id, it.verdict(), it.student(), it.answer()) == 1)
-                db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), id);
+                    e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), id, it.verdict(), it.student(), it.answer()) == 1;
+            if (used) db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), id);
+            return used;
         } catch (com.fasterxml.jackson.core.JsonProcessingException x) {
             throw new IllegalStateException(x);
         }

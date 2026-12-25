@@ -27,5 +27,5 @@ KF=/srv/data/compose/homework/secrets/homework.ai.api-key; XE=; RC=0
 [ -z "${EVAL_KEY_ITEM:-}" ] || { security find-generic-password -s "$EVAL_KEY_ITEM" -w | $S $H "umask 077; cat > $R/.key"; KF=$R/.key; }
 [ -z "${EVAL_ENV:-}" ] || { $S $H "cat > $R/.eval.env" < "$EVAL_ENV"; XE="--env-file $R/.eval.env"; }
 $S $H "$RUN -v $KF:/run/key:ro --env-file /srv/data/compose/homework/app.env $XE ${EVAL_MODEL:+-e HOMEWORK_AI_VISION_MODEL=$EVAL_MODEL -e HOMEWORK_AI_EXPECT_MODEL=${EVAL_EXPECT:-$EVAL_MODEL}} homework-ci bash -c 'export HOMEWORK_AI_API_KEY=\$(cat /run/key); tools/restart.sh || exit 1; bad=0; for i in \$(seq $ARG); do python3 -u tools/eval.py --out out-eval/\$i ${EVAL_ARGS:-} || bad=1; done; grep -h ERROR homework-api/logs/error.log | head -5; mysql -N homework_dev -e \"select model,purpose,count(*),round(avg(ms)/1000,1),sum(ok=0),sum(prompt_tokens),sum(completion_tokens) from hw_ai_call group by 1,2\"; chmod -R a+rX out-eval; exit \$bad'" || RC=$?
-[ -z "${EVAL_OUT:-}" ] || { mkdir -p "$EVAL_OUT"; $S $H "tar -czf - -C $R/out-eval ." | tar -xzf - -C "$EVAL_OUT"; }
+[ -z "${EVAL_OUT:-}" ] || { mkdir -p "$EVAL_OUT"; $S $H "tar -czf - -C $R/out-eval ." | tar -xzf - -C "$EVAL_OUT" || echo "没取回批改图，评测可能没跑起来"; }
 exit $RC

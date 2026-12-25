@@ -36,7 +36,7 @@ Component({
       const d = { verdict: 'wrong' }, now = this.data, it = now.item;
       ['student', 'answer'].forEach((k) => { if (now[k].trim() !== this.was[k]) d[k] = now[k].trim(); });
       if (it.id && it.verdict === 'wrong' && d.student === undefined && d.answer === undefined) { this.close(); return; }
-      if (now.answer.trim() && now.answer.trim() === now.student.trim()) { wx.showToast({ title: '写的和正确答案一样，那就选「对」', icon: 'none', duration: 2600 }); return; }
+      if (now.answer.trim() && now.answer.trim() === now.student.trim()) { wx.showToast({ title: now.essay ? '两处写得一样，那就是没有错' : '写的和正确答案一样，那就选「对」', icon: 'none', duration: 2600 }); return; }
       this.send(d);
     },
     skip() { this.send({ verdict: 'skip' }); },
