@@ -2,7 +2,7 @@
  "project": "homework-ai",
  "name": "红勾勾 · AI 批改作业小程序",
  "version": "1.4.0",
- "status": "千问已换上，改批改已上线；正式上架等老板两样资料",
+ "status": "千问已换上，改批改已上线；正式上架等老板三样资料",
  "updated": "2026-12-25",
  "trial": "https://homework.xmanx.com",
  "repo": "super-ai-company/homework-ai",
@@ -15,7 +15,8 @@
  ],
  "waiting_boss": [
   "企业主体的小程序 AppID",
-  "已备案的域名和国内服务器"
+  "已备案的域名和国内服务器",
+  "和阿里云的合作协议（提审要交）"
  ],
  "next": [
   "正式环境用单独的百炼 Key（现在和拾光共用一把）",
