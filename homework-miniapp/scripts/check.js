@@ -8,7 +8,7 @@
  *  5. WXML 里 bindtap/catchtap/bind:xxx 等事件处理函数在对应 .js 中存在
  *  6. 引用的本地图片（wxml src / wxss url）存在
  *  7. usingComponents 指向的组件四件套存在
- * 用法：node scripts/check.js
+ * 用法：node scripts/check.js [--release]。--release 查的是要上传的正式包：AppID、域名还是占位的，或带着试用口令，直接不通过
  */
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +17,7 @@ const vm = require('vm');
 const ROOT = path.resolve(__dirname, '..');
 const errors = [];
 const warns = [];
+const RELEASE = process.argv.includes('--release');
 const err = (m) => errors.push(m);
 const rel = (p) => path.relative(ROOT, p);
 
@@ -233,8 +234,11 @@ try {
   const pc = JSON.parse(fs.readFileSync(path.join(ROOT, 'project.config.json'), 'utf8'));
   if (/secret|password|token/i.test(JSON.stringify(pc))) err('project.config.json 疑似含有私密信息');
   if (!/X-Trace-Id/.test(fs.readFileSync(path.join(ROOT, 'utils/request.js'), 'utf8'))) err('utils/request.js 缺少 X-Trace-Id');
-  if (pc.appid === 'touristappid') warns.push('project.config.json 的 appid 仍是 touristappid（体验版/正式版前必须换成正式 appid）');
-  if (/example\.com/.test(cfg)) warns.push('utils/config.js 里还是占位域名：上线前换成正式 https 域名');
+  const hold = (m) => (RELEASE ? errors : warns).push(m);
+  if (!/^wx[0-9a-f]{16}$/.test(pc.appid)) hold('project.config.json 的 appid 仍是 touristappid（体验版/正式版前必须换成正式 appid）');
+  if (RELEASE && !/trialKey: ''/.test(cfg)) err('正式包里不能带试用口令');
+  if (!/PROD_BASE_URL = 'https:\/\//.test(cfg)) hold('正式域名必须是 https');
+  if (/example\.com/.test(cfg)) hold('utils/config.js 里还是占位域名：上线前换成正式 https 域名');
 } catch (e) { err('上线配置检查失败：' + e.message); }
 
 /* 结果 */

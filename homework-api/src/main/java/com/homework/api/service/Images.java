@@ -5,6 +5,7 @@ import com.homework.api.config.AppProps;
 import net.coobird.thumbnailator.Thumbnails;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.io.InputStreamSource;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -59,9 +60,11 @@ public class Images {
     /** 解码大图很吃内存：同时最多两件，其余排队，免得几张大图一起来把服务撑爆。 */
     private final Semaphore heavy = new Semaphore(2, true);
 
-    <T> T heavy(java.util.function.Supplier<T> job) {
+    <T> T heavy(java.util.function.Supplier<T> job) { return queue(heavy, job); }
+
+    private static <T> T queue(Semaphore gate, java.util.function.Supplier<T> job) {
         try {
-            if (!heavy.tryAcquire(40, TimeUnit.SECONDS)) throw new ApiException(503, "BUSY", "现在人有点多，请稍后再试");
+            if (!gate.tryAcquire(40, TimeUnit.SECONDS)) throw new ApiException(503, "BUSY", "现在人有点多，请稍后再试");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ApiException(503, "BUSY", "现在人有点多，请稍后再试");
@@ -69,11 +72,23 @@ public class Images {
         try {
             return job.get();
         } finally {
-            heavy.release();
+            gate.release();
         }
     }
 
-    public Saved save(byte[] raw) { return heavy(() -> decode(raw)); }
+    /** 小图、截图也要解码整张照片：同时最多几件，和上面分开排队，免得看列表要等导出 */
+    private final Semaphore light = new Semaphore(6, true);
+
+    /** 先排上队再把上传的照片读进内存，不让一堆 12MB 的原图同时堆在内存里。 */
+    public Saved save(InputStreamSource raw) {
+        return heavy(() -> {
+            try (var in = raw.getInputStream()) {
+                return decode(in.readAllBytes());
+            } catch (IOException e) {
+                throw ApiException.bad("IMAGE_INVALID", "照片没传完整，请再试一次");
+            }
+        });
+    }
 
     private Saved decode(byte[] raw) {
         try {
@@ -161,11 +176,16 @@ public class Images {
         public double ratio(int pageW, int pageH) { return (double) (y1 - y0) * pageH / ((double) (x1 - x0) * pageW); }
     }
 
-    public byte[] strip(String key, Strip r) {
+    public byte[] strip(String key, Strip r) { return queue(light, () -> cut(key, r, List.of())); }
+
+    /** hide 是要涂白的地方（整页千分比 [x0,y0,x1,y1]），重练卷用来盖住孩子写过的字 */
+    byte[] cut(String key, Strip r, List<int[]> hide) {
         try {
             BufferedImage img = ImageIO.read(new ByteArrayInputStream(read(key)));
             if (img == null) throw ApiException.notFound("照片已过期或不存在");
-            int w = img.getWidth(), h = img.getHeight(), x = r.x0 * w / 1000, y = r.y0 * h / 1000;
+            int w = img.getWidth(), h = img.getHeight();
+            if (!hide.isEmpty()) blankOut(img, hide);
+            int x = r.x0 * w / 1000, y = r.y0 * h / 1000;
             BufferedImage cut = img.getSubimage(x, y, Math.max(1, r.x1 * w / 1000 - x), Math.max(1, r.y1 * h / 1000 - y));
             return jpeg(cut.getWidth() > 1080 ? Thumbnails.of(cut).width(1080).asBufferedImage() : cut, 0.82);
         } catch (IOException e) {
@@ -173,8 +193,22 @@ public class Images {
         }
     }
 
+    /** 四周多盖一点：模型的框常比字小一圈 */
+    static void blankOut(BufferedImage img, List<int[]> hide) {
+        int w = img.getWidth(), h = img.getHeight();
+        var g = img.createGraphics();
+        g.setColor(java.awt.Color.WHITE);
+        for (int[] b : hide) {
+            int px = 8, py = Math.max(5, (b[3] - b[1]) / 5), x = (b[0] - px) * w / 1000, y = (b[1] - py) * h / 1000;
+            g.fillRect(x, y, (b[2] + px) * w / 1000 - x, (b[3] + py) * h / 1000 - y);
+        }
+        g.dispose();
+    }
+
     /** 列表用的小图。 */
-    public byte[] thumb(String key) {
+    public byte[] thumb(String key) { return queue(light, () -> small(key)); }
+
+    private byte[] small(String key) {
         try {
             return jpeg(Thumbnails.of(new ByteArrayInputStream(read(key))).width(240).asBufferedImage(), 0.8);
         } catch (IOException e) {
@@ -182,11 +216,35 @@ public class Images {
         }
     }
 
-    public void delete(String key) {
+    /** @return 文件已经不在了 */
+    boolean delete(String key) {
         try {
             Files.deleteIfExists(path(key));
+            return true;
         } catch (IOException e) {
-            log.warn("删除照片失败 {}", e.toString());
+            log.warn("删除照片失败，稍后再删 {}", e.getClass().getSimpleName()); // 不记文件名
+            return false;
+        }
+    }
+
+    /** 一天前存下的照片，按天一批一批给；没写完的临时文件直接删。 */
+    void eachOld(java.util.function.Consumer<List<String>> job) {
+        long before = System.currentTimeMillis() - 86_400_000L;
+        try (var days = Files.list(root)) {
+            for (Path day : days.filter(d -> d.getFileName().toString().matches("\\d{8}")).toList()) {
+                List<String> keys = new java.util.ArrayList<>();
+                try (var files = Files.list(day)) {
+                    for (Path f : files.toList()) {
+                        if (Files.getLastModifiedTime(f).toMillis() > before) continue;
+                        String name = f.getFileName().toString();
+                        if (name.endsWith(".jpg")) keys.add(day.getFileName() + "/" + name);
+                        else if (name.endsWith(".tmp")) Files.deleteIfExists(f);
+                    }
+                }
+                if (!keys.isEmpty()) job.accept(keys);
+            }
+        } catch (IOException e) {
+            log.warn("清点照片没做完 {}", e.getClass().getSimpleName());
         }
     }
 
@@ -222,11 +280,15 @@ public class Images {
             throw ApiException.forbidden("图片地址已失效");
     }
 
-    private String sign(String name, long exp) {
+    private String sign(String name, long exp) { return HexFormat.of().formatHex(mac(name + "|" + exp), 0, 16); }
+    /** 带密钥的摘要：还原不出原文，换个地方也对不上 */
+    String digest(String text) { return HexFormat.of().formatHex(mac("digest|" + text)); }
+
+    private byte[] mac(String text) {
         try {
             Mac m = Mac.getInstance("HmacSHA256");
             m.init(new SecretKeySpec(secret, "HmacSHA256"));
-            return HexFormat.of().formatHex(m.doFinal((name + "|" + exp).getBytes(StandardCharsets.UTF_8)), 0, 16);
+            return m.doFinal(text.getBytes(StandardCharsets.UTF_8));
         } catch (java.security.GeneralSecurityException e) {
             throw new IllegalStateException(e);
         }

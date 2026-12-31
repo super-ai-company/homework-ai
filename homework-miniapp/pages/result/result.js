@@ -40,11 +40,12 @@ Page({
       this.setData({ live, error: '', childName: kid ? kid.name : '孩子' });
       this.show(pages, this.data.cur);
       const busy = pages.some((p) => BUSY.indexOf(p.status) >= 0);
-      if (this.shown && (busy || pages.some((p) => p.look === 'doing' || p.items.some((i) => i.writing)))) this.timer = setTimeout(() => this.load(), busy ? 1100 : 2500); // 在再细看一遍，或改过的题讲解还在写
+      this.more = busy || pages.some((p) => p.look === 'doing' || p.items.some((i) => i.writing)); // 哪一页还有没做完的都算，不只看眼前这页
+      if (this.shown && this.more) this.timer = setTimeout(() => this.load(), busy ? 1100 : 2500); // 在再细看一遍，或改过的题讲解还在写
     }).catch((e) => {
       this.fails = (this.fails || 0) + 1;
       if (!this.data.page || e.status === 404) this.setData({ error: e.message, page: null });
-      else if (this.shown && this.data.busy) this.timer = setTimeout(() => this.load(), Math.min(8000, 1500 * this.fails)); // 批改中断网：慢慢重试，不打断
+      else if (this.shown && this.more) this.timer = setTimeout(() => this.load(), Math.min(8000, 1500 * this.fails)); // 批改中断网：慢慢重试，不打断
     });
   },
   show(pages, cur) {
@@ -59,7 +60,7 @@ Page({
     const fixed = p.all.filter((i) => i.userFixed).length, looking = p.look === 'doing';
     this.setData({
       says: says(p, fixed),
-      pages, cur, page: p, n, todo, busy, done, fixed, left: pages.reduce((s, x) => s + x.todo, 0), perfect: !busy && !looking && p.status === 'done' && !p.review && n.correct > 0 && done === todo.length, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
+      pages, cur, page: p, n, todo, busy, done, fixed, left: pages.reduce((s, x) => s + x.todo, 0), perfect: !busy && !looking && p.look !== 'failed' && p.status === 'done' && !p.review && n.correct > 0 && done === todo.length, slow: busy && !!p.errorCode, essayOnly: !!p.review && !n.correct && !n.blank && !n.unsure, ratio: p.height / p.width,
       fail: p.status === 'failed' ? FAIL[p.errorCode] || { title: '这次没批成', tip: '再批一次不会另扣次数', retry: true } : {}
     });
   },
@@ -103,7 +104,7 @@ Page({
   },
   /** 从第一处还没弄懂的开始，一处一处往下看；这页看完接着看别的页 */
   walk() {
-    const d = this.data, first = [d.page].concat(d.pages).reduce((f, p) => f || p.items.filter(open)[0], null);
+    const d = this.data, first = [d.page].concat(d.pages).reduce((f, p) => f || (BUSY.indexOf(p.status) >= 0 ? null : p.items.filter(open)[0]), null); // 还在批的页先不看
     if (first) this.go(first.id);
   },
   pick(e) {

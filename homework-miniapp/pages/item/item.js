@@ -7,6 +7,8 @@ const NEXT = { result: '看完了，回到照片', mistakes: '看完了，回到
 Page({
   data: { it: null, doubt: false, pos: { one: true }, can: false, canMore: true, mark: [], error: '', waiting: false, opened: 0, shown: {}, making: false, fixing: false, saving: false, pic: null, turn: 0, end: '看完了' },
   onLoad(q) { this.go(q.id); },
+  onShow() { if (this.away && this.data.it && this.data.it.explaining) this.load(); this.away = false; },
+  onHide() { this.away = true; clearTimeout(this.timer); },
   onUnload() { clearTimeout(this.timer); this.id = ''; },
 
   /** 换到一道题。上一处、下一处都在这一页里换，不用退回去再点 */
@@ -14,34 +16,41 @@ Page({
     clearTimeout(this.timer);
     this.id = String(id);
     this.src = this.id.indexOf('demo') === 0 ? demo : api;
-    const pos = steps.around(id), ready = this.ahead && this.ahead.id === this.id ? this.ahead.p : null;
+    const pos = steps.around(id), ahead = this.ahead && this.ahead.id === this.id ? this.ahead : null;
     this.ahead = null;
     wx.setNavigationBarTitle({ title: pos.one ? '讲解' : '讲解 ' + pos.no + '/' + pos.all });
-    this.setData({ pos, end: NEXT[pos.from] || '看完了', error: '', opened: 0, shown: {}, making: false, waiting: false, fixing: false, it: ready ? this.data.it : null });
-    return this.load(ready);
+    this.setData({ pos, end: NEXT[pos.from] || '看完了', error: '', opened: 0, shown: {}, making: false, waiting: false, fixing: false, it: null }); // 屏上不留上一道，免得改到别的题上
+    if (ahead && ahead.it) { this.show(ahead.it); if (!this.follow(ahead.it)) this.peek(); return Promise.resolve(); }
+    return this.load(ahead && ahead.p);
   },
   load(ready) {
     const id = this.id, get = () => this.src.item(id);
     return (ready && ready.then ? ready.catch(get) : get()).then((it) => {
       if (id !== this.id) return;
+      this.fails = 0;
       this.show(it);
       if (!this.follow(it)) this.peek();
-    }).catch((e) => { if (id === this.id) this.setData({ error: this.data.it ? '' : e.message }); });
+    }).catch((e) => {
+      if (id !== this.id) return;
+      const it = this.data.it;
+      if (!it || e.status === 404) this.setData({ error: e.message, it: null });
+      else if (it.explaining && !this.away) { this.fails = (this.fails || 0) + 1; this.timer = setTimeout(() => this.load(), Math.min(8000, 1500 * this.fails)); } // 等讲解时断网：慢慢重试
+    });
   },
   again() { this.setData({ error: '' }); this.load(); },
   /** 讲解还在写，过一会儿再来看 */
   follow(it) {
     clearTimeout(this.timer);
-    if (it.explaining) this.timer = setTimeout(() => this.load(), 1500);
+    if (it.explaining && !this.away) this.timer = setTimeout(() => this.load(), 1500);
     return it.explaining;
   },
   /** 先把下一处取回来，点「下一处」时不用等 */
   peek() {
     const next = this.data.pos.next;
     if (!next || (this.ahead && this.ahead.id === String(next))) return;
-    const p = this.src.item(next);
-    p.catch(() => {});
-    this.ahead = { id: String(next), p };
+    const ahead = { id: String(next), p: this.src.item(next) };
+    ahead.p.then((it) => { ahead.it = it; }, () => {});
+    this.ahead = ahead;
   },
   show(it) {
     if (!this.id || String(it.id) !== this.id) return;
@@ -83,11 +92,11 @@ Page({
   /** 改完以家长的为准，讲解照着重写 */
   change(e) {
     const id = this.id, d = e.detail;
-    if (this.data.saving) return;
+    if (this.data.saving || !this.data.it || String(this.data.it.id) !== id) return; // 只改屏上这一道
     this.setData({ saving: true });
     this.src.fix(id, d).then((it) => {
-      this.setData({ fixing: false });
       if (id !== this.id) return;
+      this.setData({ fixing: false });
       wx.showToast({ title: F.fixed(d.verdict), icon: 'none' });
       if (d.verdict === 'skip') { const next = this.data.pos.next; steps.drop(id); if (next) this.go(next); else this.next(); return; }
       this.show(it);

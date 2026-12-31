@@ -104,7 +104,8 @@ def main():
     eq("超额提交被拦", req("POST", f"/api/mp/homeworks/{h2}/submit", {}, a), (429, "QUOTA"))
     eq("被拦时不进批改队列", sql(f"select count(*) from hw_page where homework_id={h2} and status<>'uploaded'"), "0")
     codes = [up(a, req("POST", "/api/mp/homeworks", {"childId": kid}, a)[1]["id"], 1) for _ in range(3)]
-    eq("只传不交也有上限", (codes[0][0], codes[1]), (200, (429, "QUOTA")))
+    eq("只传不交也有上限，重传、传坏的都算", (codes[0][0], codes[1][0], codes[2]), (200, 200, (429, "QUOTA")))
+    req("DELETE", f"/api/mp/homeworks/{h2}", token=a); eq("删掉草稿也不退次数", up(a, req("POST", "/api/mp/homeworks", {"childId": kid}, a)[1]["id"], 1), (429, "QUOTA"))
     root = Path(__file__).parent.parent / "homework-api/data/images"
     keys = sql(f"select image_key from hw_page where user_id={uid}").split()
     eq("注销前照片在", all((root / k).exists() for k in keys), True)
@@ -112,6 +113,15 @@ def main():
     eq("注销后照片全删", any((root / k).exists() for k in keys), False)
     eq("注销后数据全删", sql(f"select (select count(*) from hw_child where user_id={uid})+(select count(*) from hw_item where user_id={uid})+(select count(*) from hw_mistake where user_id={uid})+(select count(*) from hw_session where user_id={uid})"), "0")
     eq("注销后登录态失效", req("GET", "/api/mp/me", token=a)[0], 401)
+    dev = "dev-test-" + uuid.uuid4().hex[:12]; login = lambda: req("POST", "/api/mp/auth/login", {"code": "", "devId": dev})[1]["token"]; c = login(); used = lambda: req("GET", "/api/mp/me", token=c)[1]["usedPages"]
+    def hand(pages):
+        k = req("POST", "/api/mp/children", {"name": "丙", "grade": 3}, c)[1]["id"]; r = req("POST", "/api/mp/homeworks", {"childId": k}, c)
+        if r[0] != 200: return r[0]
+        for i in range(pages): up(c, r[1]["id"], i + 1)
+        return req("POST", f"/api/mp/homeworks/{r[1]['id']}/submit", {}, c)[0]
+    eq("交两页", (hand(2), used()), (200, 2)); req("DELETE", "/api/mp/me", token=c); who = sql("select who from hw_usage_left order by pages desc limit 1")
+    eq("注销留下的只有摘要", (len(who), dev[4:] in sql("select * from hw_usage_left")), (64, False)); c = login(); eq("注销再来：额度接着算", (used(), hand(2), hand(1), hand(1)), (2, 429, 200, 429))
+    req("DELETE", "/api/mp/me", token=c); c = login(); eq("反复注销也一样", (used(), sql(f"select count(*) from hw_usage_left where who='{who}'")), (3, "0")); req("DELETE", "/api/mp/me", token=c)
     print(f"全部通过，{n} 项")
 
 

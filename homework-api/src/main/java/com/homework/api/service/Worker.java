@@ -135,9 +135,12 @@ public class Worker {
     /** 复核做不下去了：先交对错，没核实过的「错」改成「请看一眼」。 */
     private void settle(Object id) {
         if (db.update("UPDATE hw_page SET status='done' WHERE id=? AND status='explaining'", id) != 1) return;
-        db.update("UPDATE hw_item SET verdict='unsure',ai_verdict='unsure' WHERE page_id=? AND verdict='wrong' AND cause='' AND user_fixed=0", id);
+        for (var r : db.list("SELECT id FROM hw_item WHERE page_id=? AND cause=''", id)) unsure(r.get("id"));
         homeworks.collectMistakes(id);
     }
+
+    /** 没核实过的「错」不能算数 */
+    private void unsure(Object item) { db.update("UPDATE hw_item SET verdict='unsure',ai_verdict='unsure' WHERE id=? AND verdict='wrong' AND user_fixed=0", item); }
 
     /** 上下两半的结果汇到一起：重叠带去重，编号错开，任一半发现照片是歪的就都停下。 */
     private final class Sheet {
@@ -169,8 +172,8 @@ public class Worker {
             if (rotate != 0 || items.stream().anyMatch(o -> Places.same(o.box(), i.box()))) return;
             items.add(i);
             // 用户中途删了作业：页面行没了，插入 0 行，后面的更新也都落空
-            db.update("INSERT INTO hw_item(page_id,homework_id,user_id,seq,no,stem,student,answer,verdict,ai_verdict,x0,y0,x1,y1,note,kind) SELECT id,homework_id,user_id,?,?,?,?,?,?,?,?,?,?,?,?,? FROM hw_page WHERE id=?",
-                    i.seq() + (half == Grader.Half.TOP ? 0 : 500), i.no(), i.stem(), i.student(), i.answer(), i.verdict(), i.verdict(), i.box()[0], i.box()[1], i.box()[2], i.box()[3], i.note(), i.kind(), id);
+            db.update("INSERT INTO hw_item(page_id,homework_id,user_id,seq,no,stem,student,answer,verdict,ai_verdict,x0,y0,x1,y1,note,kind,seen_blank) SELECT id,homework_id,user_id,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM hw_page WHERE id=?",
+                    i.seq() + (half == Grader.Half.TOP ? 0 : 500), i.no(), i.stem(), i.student(), i.answer(), i.verdict(), i.verdict(), i.box()[0], i.box()[1], i.box()[2], i.box()[3], i.note(), i.kind(), i.verdict().equals("blank"), id);
             if (!i.verdict().equals("correct")) trouble++;
         }
     }
@@ -183,10 +186,10 @@ public class Worker {
             String old = Db.s(page.get("imageKey"));
             Images.Saved up = images.rotate(old, s.rotate);
             if (db.update("UPDATE hw_page SET image_key=?,width=?,height=? WHERE id=? AND image_key=?", up.key(), up.width(), up.height(), id, old) == 0) {
-                images.delete(up.key()); // 作业中途被删
+                homeworks.discard(up.key()); // 作业中途被删
                 return false;
             }
-            images.delete(old);
+            homeworks.discard(old);
             page.put("imageKey", up.key());
             s = gradeHalves(page, images.read(up.key()), turn < 2);
         }
@@ -244,14 +247,11 @@ public class Worker {
                 in.add(Homeworks.toItem(r));
             }
             for (Grader.Explain e : grader.explain(img, grade, subject, in, id, 120, false)) {
-                var r = batch.get(e.seq());
-                if (r == null) continue;
+                var r = batch.remove(e.seq());
                 String first = Db.s(r.get("verdict")), v = Grader.merge(first, e.verdict());
-                homeworks.applyExplain(Db.num(r.get("id")), e, v);
-                // 初批认为没写的，不管复核怎么说都不留答案
-                if (first.equals("blank")) db.update("UPDATE hw_item SET answer='',steps='[]' WHERE id=?", r.get("id"));
-                if (first.equals("wrong") && e.verdict().equals("correct")) disputed.add(Homeworks.toItem(r));
+                if (homeworks.applyExplain(Db.num(r.get("id")), e, first, v) && first.equals("wrong") && e.verdict().equals("correct")) disputed.add(Homeworks.toItem(r));
             }
+            for (var r : batch.values()) unsure(r.get("id")); // 问了两次都没答的，没核实就不能算错
         }
         // 初批说错、复核说对：再独立看第三次（没写的不参与，免得把漏填的说成对），两次都说对就算对；只会替孩子翻案，不会加判错
         for (int from = 0; from < disputed.size(); from += EXPLAIN_BATCH) for (Grader.Explain e : grader.explain(img, grade, subject, disputed.subList(from, Math.min(disputed.size(), from + EXPLAIN_BATCH)), id, 90, false))
@@ -291,10 +291,15 @@ public class Worker {
 
     private static Grader.EssayItem find(Grader.Essay e, int seq) { return e.items().stream().filter(x -> x.seq() == seq).findFirst().orElse(null); }
 
+    /** 没删成的照片接着删，没人用的照片清掉 */
+    @Scheduled(initialDelayString = "${homework.sweep-ms:3600000}", fixedDelayString = "${homework.sweep-ms:3600000}")
+    void sweep() { homeworks.sweepPhotos(); }
+
     /** 每天清理：过期登录态、一天没提交的草稿、超过保存期的作业。 */
     @Scheduled(cron = "0 20 4 * * *")
     void clean() {
         db.update("DELETE FROM hw_session WHERE expires_at<NOW()");
+        db.update("DELETE FROM hw_usage_left WHERE day<CURDATE()");
         db.update("DELETE FROM hw_ai_call WHERE created_at<NOW()-INTERVAL 180 DAY");
         var old = db.list("SELECT id,user_id FROM hw_homework WHERE (submitted=0 AND created_at<NOW()-INTERVAL 1 DAY) OR created_at<NOW()-INTERVAL ? DAY LIMIT 2000", props.imageKeepDays);
         for (var h : old) homeworks.delete(Db.num(h.get("userId")), Db.num(h.get("id")));

@@ -3,7 +3,7 @@
  "name": "红勾勾 · AI 批改作业小程序",
  "version": "1.4.0",
  "status": "千问已换上，改批改已上线；正式上架等老板三样资料",
- "updated": "2026-12-25",
+ "updated": "2026-12-31",
  "trial": "https://homework.xmanx.com",
  "repo": "super-ai-company/homework-ai",
  "done": [
@@ -11,7 +11,8 @@
   "百炼千问 qwen4-max 评测过关，试用环境已切过去（12-25）",
   "自动测试、评测、构建、发版、备份",
   "各页各状态自动检查（溢出、点击区）",
-  "共同标准 shared/"
+  "共同标准 shared/",
+  "外部代码审查 R3866：10 条必修、9 条应修已处理（正式 AppID 和域名等老板给）"
  ],
  "waiting_boss": [
   "企业主体的小程序 AppID",

@@ -12,5 +12,5 @@ function baseUrl() {
   try { o = wx.getStorageSync('dev_base_url'); } catch (e) { o = ''; }
   return /^https?:\/\/\S+$/.test(o) ? o.replace(/\/+$/, '') : DEV_BASE_URL;
 }
-// trialKey：没有正式 AppID 时的试用口令，由打包脚本写进试用版；服务端配好 AppID 后不再起作用
+// trialKey：没有正式 AppID 时的试用口令，由打包脚本写进试用版；服务端配好 AppID 后不再起作用。正式包由 tools/wx-upload.sh 清空
 module.exports = { baseUrl: baseUrl(), version: '1.4.0', trialKey: 'dev' };

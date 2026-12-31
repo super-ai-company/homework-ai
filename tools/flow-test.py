@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """批改流程测试：真后端 + 真 MySQL + 假模型。tools/test.sh 会一起跑。"""
-import json, runpy, subprocess, sys, time, urllib.request
+import json, os, runpy, subprocess, sys, threading, time, urllib.request, uuid
 from pathlib import Path
 
 sys.argv = ["x"]
@@ -40,7 +40,7 @@ def brief(p): return [(i["verdict"], i["answer"]) for i in p["items"]]
 
 
 p = run(top=[head([it("36+47=", "83", "wrong", 100), it("52-28=", "34", "correct", 200), it("读题", "甲", "wrong", 480, "乙")])], bottom=[head([it("读题", "甲", "wrong", 484, "乙"), it("6×9=", "54", "correct", 700)])],
-        explain=[ex((2, "34", "wrong", "24"), (3, "甲", "wrong", "乙"))])
+        explain=[ex((2, "34", "wrong", "24"), (3, "甲", "wrong", "乙"), (501, "甲", "wrong", "乙"))])
 eq("算式以程序为准；重叠带不重复；确认错的才判错", brief(p), [("correct", "83"), ("wrong", "24"), ("wrong", "乙"), ("correct", "54")])
 eq("记下实际应答的模型", sql("select distinct model from hw_ai_call where ok=1"), "fake → fake-real")
 eq("错题自动进错题本", len(req("GET", f"/api/mp/mistakes?childId={kid}", token=tok)[1]["list"]), 2)
@@ -113,6 +113,32 @@ eq("自己补的去掉：真的去掉", (fix(own, "skip")["verdict"], req("GET",
 plan(fixed=[{"http": 500}]); r = req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 700, "y": 700, "verdict": "wrong", "answer": "8"}, tok)[1]; r = told(r["id"], 30); eq("讲解没写成：判定照样算数", (r["verdict"], r["answer"], r["cause"]), ("wrong", "8", "")); plan(fixed=[fx()]); eq("再要一次就有", req("POST", f"/api/mp/items/{r['id']}/explain", {}, tok)[1]["cause"], "家长说得对")
 eq("改过的页能导出", req("GET", req("GET", f"/api/mp/pages/{p['id']}/export", token=tok)[1]["url"])[1][:3], b"\xff\xd8\xff")
 p = run(top=[head(photo="not_homework")], bottom=[head(photo="not_homework")]); r = req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 300, "y": 300, "verdict": "correct"}, tok)[1]; eq("AI 没批成的页，家长自己批", (p["status"], r["verdict"], sql(f"select status,error_code from hw_page where id={p['id']}")), ("failed", "correct", "done"))
+# 空白题：改成错也不能白拿答案
+def blank1(): p = run(top=[head([it("填数", "", "blank", 100, "12345")])], explain=[ex((1, "", "blank", "12345"))]); return p["items"][0]["id"]
+b = blank1(); plan(fixed=[fx(student="", stem="填数")]); fix(b, "wrong"); r = told(b); eq("空白题改成错、照片上也没字：不给答案", (r["verdict"], r["student"], r["answer"], r["steps"], "先不给答案" in r["cause"], sql(f"select concat(answer,steps) from hw_item where id={b}")), ("wrong", "", "", [], True, "[]"))
+plan(fixed=[fx(student="9")]); fix(b, "wrong", student="9"); eq("填上孩子写的：照常讲", (lambda r: (r["answer"], r["cause"]))(told(b)), ("机器算的", "家长说得对"))
+b = blank1(); plan(fixed=[fx(student="8")]); fix(b, "wrong"); eq("AI 看漏了、其实写了：照常讲", (lambda r: (r["student"], r["answer"]))(told(b)), ("8", "机器算的"))
+plan(fixed=[fx(student="")]); r = told(req("POST", f"/api/mp/pages/{p['id']}/items", {"x": 800, "y": 900, "verdict": "wrong"}, tok)[1]["id"]); eq("补一处空着的说成错：也不给答案", (r["answer"], r["steps"]), ("", []))
+r = run(top=[head([it("填数", "", "blank", 100, "12345")])], explain=[ex((1, "画对了", "correct", "12345"))])["items"][0]["id"]; plan(explain=[ex((1, "画对了", "wrong", "12345"))]); r = req("POST", f"/api/mp/items/{r}/explain", {}, tok)[1]; eq("一遍说没写、拿不准的：再要讲解也不露答案", (r["verdict"], r["closed"], r["answer"], r["cause"], r["steps"]), ("unsure", True, "", "", []))
+# 复核漏答
+two = [it("甲题", "x", "wrong", 100, "y"), it("乙题", "x", "wrong", 200, "y")]
+p = run(top=[head(two)], explain=[ex((1, "x", "wrong", "y"))]); eq("复核漏答一道、再问还漏：不算错，不进错题本", ([i["verdict"] for i in p["items"]], log()["explain"], int(sql(f"select count(*) from hw_mistake where item_id={p['items'][1]['id']}"))), (["wrong", "unsure"], 2, 0))
+p = run(top=[head(two)], explain=[ex((1, "x", "wrong", "y")), ex((2, "x", "wrong", "y"))]); eq("漏答的再问一次补上了：照常判", [i["verdict"] for i in p["items"]], ["wrong", "wrong"])
+p = run(top=[head(two)], explain=[{"json": {"items": []}}]); eq("复核什么都没答：都请看一眼", [i["verdict"] for i in p["items"]], ["unsure", "unsure"])
+p = run(top=[head([it("52-28=", "34", "wrong", 100)])], explain=[ex((1, "34", "wrong", "26"))]); eq("复核把算式答案算错了：以程序为准，跟着错的讲解不要", (brief(p), p["items"][0]["cause"]), ([("wrong", "24")], ""))
+# 还在核对的，单题接口也不先说错
+plan(top=[head(two)], explain=[{**ex((1, "x", "wrong", "y"), (2, "x", "wrong", "y")), "delay": 3}]); hx = submit()
+while not (q := page(hx))["items"] or q["status"] != "explaining": time.sleep(.2)
+r = req("GET", f"/api/mp/items/{q['items'][0]['id']}", token=tok)[1]; eq("核对中的题单独打开：只说核对中", (r["verdict"], r["answer"], r["steps"], r["explaining"]), ("checking", "", [], True)); wait(hx)
+# 等讲解时家长先定了
+p = run(top=[head([it("甲题", "x", "wrong", 100, "y")])], explain=[{"http": 500}]); u = p["items"][0]["id"]; plan(explain=[{**ex((1, "x", "wrong", "y")), "delay": 2}]); th = threading.Thread(target=req, args=("POST", f"/api/mp/items/{u}/explain", {}, tok)); th.start(); time.sleep(.7); fix(u, "correct"); th.join()
+r = req("GET", f"/api/mp/items/{u}", token=tok)[1]; eq("补讲解时家长改成对：晚到的结果不要", (r["verdict"], r["cause"], r["mistakeId"], int(sql(f"select count(*) from hw_mistake where item_id={u}"))), ("correct", "", None, 0))
+# 照片一定删干净
+gone = lambda f, s=8: next((True for _ in range(s * 5) if not f.exists() or time.sleep(.2)), False)
+plan(top=[head([it("1+1=", "2", "correct", 100)])]); hx = submit(); wait(hx); f = ROOT / sql(f"select image_key from hw_page where homework_id={hx}"); keep = f.read_bytes(); f.unlink(); f.mkdir(); (f / "x").write_text("占着")
+eq("文件一时删不掉：先记着", (req("DELETE", f"/api/mp/homeworks/{hx}", token=tok)[0], int(sql("select count(*) from hw_trash")), f.exists()), (200, 1, True)); (f / "x").unlink(); eq("过一会儿自己删掉", (gone(f), time.sleep(.5), int(sql("select count(*) from hw_trash"))), (True, None, 0))
+old, new = (f.with_name(uuid.uuid4().hex + ".jpg") for _ in range(2)); old.write_bytes(keep); new.write_bytes(keep); os.utime(old, (time.time() - 90000,) * 2); eq("没人用的旧照片清掉，刚存的不动", (gone(old), new.exists()), (True, True)); new.unlink()
+used = {ROOT / k for k in sql("select image_key from hw_page").split()}; [os.utime(k, (time.time() - 90000,) * 2) for k in used]; time.sleep(3); eq("有作业在用的照片一张不少", all(k.exists() for k in used), True)
 # 弄懂的进度
 plan(top=[head([it("甲", "x", "wrong", 100, "y"), it("乙", "", "blank", 200, "y"), it("丙", "z", "correct", 300)])], explain=[ex((1, "x", "wrong", "y"), (2, "", "blank", "y"))], practice=[{"json": {"stem": "1+2=", "answer": "3", "steps": ["数一数"]}}])
 hp = submit(); p = wait(hp); w1, b1 = p["items"][0]["id"], p["items"][1]["id"]

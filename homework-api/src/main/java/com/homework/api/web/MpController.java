@@ -79,8 +79,8 @@ public class MpController {
     @DeleteMapping("/mp/homeworks/{id}") ApiResponse<?> delete(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.delete(uid, id); return done(); }
 
     @PostMapping("/mp/homeworks/{id}/pages")
-    ApiResponse<?> page(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestParam int pageNo, @RequestParam MultipartFile file) throws java.io.IOException {
-        return ApiResponse.ok(hw.addPage(uid, id, pageNo, file.getBytes()));
+    ApiResponse<?> page(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id, @RequestParam int pageNo, @RequestParam MultipartFile file) {
+        return ApiResponse.ok(hw.addPage(uid, id, pageNo, file));
     }
     @PostMapping("/mp/homeworks/{id}/submit") ApiResponse<?> submit(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.submit(uid, id); return done(); }
     @PostMapping("/mp/pages/{id}/retry") ApiResponse<?> retry(@RequestAttribute(MpAuth.ATTR) long uid, @PathVariable long id) { hw.retry(uid, id); return done(); }

@@ -1,7 +1,7 @@
 """生成带标准答案的测试作业：印刷题目 + 手写体作答，再做成手机拍歪、有阴影的样子。
 用法: python tools/make_fixtures.py   输出 tools/fixtures/<名>.jpg 和 <名>.json（每题的对错和作答框，坐标 0-1）
 """
-import glob, json, random
+import glob, json, math, random
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -114,7 +114,7 @@ def apply(c, p):
 
 
 def free_pages():
-    """作文、阅读、综合：没有逐格坐标，按期望条数评；另把数学卷横过来，测自动转正。"""
+    """作文、阅读、综合：阅读和综合逐题有位置；作文按错字的种类评；另把数学卷横过来，测自动转正。"""
     f=lambda s:ImageFont.truetype(PRINT,s,index=6); h=lambda s:ImageFont.truetype(HAND,s)
     def page(title,draw,out):
         im=Image.new('RGB',(1240,1754),'#f7f5ee'); d=ImageDraw.Draw(im); d.text((620,110),title,font=f(46),fill='#222',anchor='mm'); draw(d)
@@ -135,13 +135,24 @@ def free_pages():
             y=230+i*150; d.text((110,y),q,font=f(34),fill='#222'); d.text((x,y-16),a,font=h(46),fill='#26346e')
     page('作文', essay, OUT / 'essay.jpg'); page('四年级语文 阅读练习', reading, OUT / 'reading.jpg'); page('九年级 综合练习', science, OUT / 'science.jpg')
     Image.open(OUT / 'math.jpg').rotate(90, expand=True).save(OUT / 'sideways.jpg', quality=85)
+    def tilted(rows):  # 页面整张转了 1.3 度，作答框跟着转
+        out = []
+        for no, a, verdict, x, y, size in rows:
+            b = ImageDraw.Draw(Image.new('L', (1240, 1754))).textbbox((x, y), a, font=h(size)); t = math.radians(1.3)
+            pts = [(620 + (px - 620) * math.cos(t) + (py - 877) * math.sin(t), 877 - (px - 620) * math.sin(t) + (py - 877) * math.cos(t)) for px, py in ((b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3]))]
+            out.append({"no": no, "answer": a, "verdict": verdict, "box": [round(v, 4) for v in (min(p[0] for p in pts) / 1240, min(p[1] for p in pts) / 1754, max(p[0] for p in pts) / 1240, max(p[1] for p in pts) / 1754)]})
+        return out
     (OUT / 'sideways.json').write_text((OUT / 'math.json').read_text())
     y = [0, 1000]; W, C, B, U = ["wrong"], ["correct"], ["blank"], ["unsure"]
+    truth = {'reading': (4, tilted([('1', '因为它直接咬瓜皮，没有吃到瓜瓤。', 'correct', 150, 630, 42), ('2', '很开心。', 'wrong', 150, 855, 42), ('3', '做事情要先弄清楚方法，不懂就要向别人请教。', 'correct', 150, 1080, 42)])),
+             'science': (9, tilted([(str(i + 1), a, 'wrong' if i + 1 in (2, 5, 9) else 'correct', x, 214 + i * 150, 46) for i, (a, x) in enumerate([('H₂O', 560), ('氧化铁', 470), ('340', 640), ('221', 620), ('1911', 430), ('新疆维吾尔自治区', 690), ('叶', 730), ('宪法', 540), ('1', 860)])]))}
+    for t in truth['reading'][1]:
+        if t['verdict'] == 'correct': t['also'] = ['unsure']  # 开放题，请家长看也算对
+    for name, (grade, items) in truth.items(): (OUT / f'{name}.json').write_text(json.dumps({"grade": grade, "items": items}, ensure_ascii=False, indent=1))
     for name, grade, expect in [
-        ('essay', 3, [("错字病句（座/的/象/推/跨，5 种，推出现 2 次）", W, 4, 7), ("整篇不当成一道题", C + B + U, 0, 0)]),
-        ('reading', 4, [("答错的（第 2 题）", W, 1, 1), ("答对或请家长看", C + U, 2, 2)]),
-        ('science', 9, [("错的（2、5、9）", W, 3, 3), ("对的", C, 6, 6)])]:
-        (OUT / f'{name}.json').write_text(json.dumps({"grade": grade, "expect": [{"what": w, "verdict": v, "y": y, "min": a, "max": b} for w, v, a, b in expect]}, ensure_ascii=False, indent=1))
+        ('essay', 3, [("错字病句（座/的/象/推/跨，5 种，推出现 2 次）", W, 4, 7, ["座", "高兴的|^的", "象", "推", "跨"]), ("整篇不当成一道题", C + B + U, 0, 0)])]:
+        # 最后一项是真有的错，一种一条正则：圈到别的字上就是冤枉，同一种圈几次只算找到一种
+        (OUT / f'{name}.json').write_text(json.dumps({"grade": grade, "expect": [{"what": w, "verdict": v, "y": y, "min": a, "max": b} | ({"real": r[0]} if r else {}) for w, v, a, b, *r in expect]}, ensure_ascii=False, indent=1))
 
 
 if __name__ == "__main__":

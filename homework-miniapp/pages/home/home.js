@@ -17,20 +17,26 @@ Page({
     this.setData({ navTop: cap.top || win.statusBarHeight || 24, navH: cap.height || 32 });
     if (!app.globalData.childId) this.sample();
   },
-  onShow() { this.load(); },
-  onHide() { clearTimeout(this.poll); },
+  onShow() { this.away = false; this.load(); },
+  onHide() { this.away = true; clearTimeout(this.poll); },
   onUnload() { clearTimeout(this.poll); clearTimeout(this.t1); clearTimeout(this.t2); },
   onPullDownRefresh() { this.load().then(() => wx.stopPullDownRefresh()); },
 
   load() {
     clearTimeout(this.poll);
+    const run = this.run = (this.run || 0) + 1; // 换了孩子、又刷新过，前一次的结果就不要了
     const limit = Math.max(PAGE, this.data.list.length); // 已经翻出来的更早记录不收回去
     return api.home(app.globalData.childId, limit, this.skip).then((h) => {
+      if (run !== this.run) return;
+      this.fails = 0;
       const me = app.take(h.me), c = app.child(), rows = h.homeworks;
       this.setData({ child: c && Object.assign({ gradeName: F.gradeName(c.grade) }, c), left: Math.max(0, me.dailyPages - me.usedPages), list: rows.map(view), loading: false, error: '', more: rows.length === limit });
       this.show(h.pick, rows.some((r) => !(r.waiting > 0) && r.failed < r.pages));
-      if (rows.some((r) => r.waiting > 0 || r.looking > 0)) this.poll = setTimeout(() => this.load(), 4000);
+      this.more = rows.some((r) => r.waiting > 0 || r.looking > 0);
+      if (this.more && !this.away) this.poll = setTimeout(() => this.load(), 4000);
     }).catch((e) => {
+      if (run !== this.run) return;
+      if (this.more && !this.away) { this.fails = (this.fails || 0) + 1; this.poll = setTimeout(() => this.load(), Math.min(20000, 4000 * this.fails)); }
       this.setData({ loading: false, error: e.message, child: this.data.child || app.child() });
     });
   },
@@ -56,14 +62,15 @@ Page({
   swap() {
     if (this.data.swapping) return;
     this.setData({ swapping: true });
-    api.pick(this.data.child.id, ++this.skip).then((p) => this.show(p, true)).catch(F.toast).then(() => this.setData({ swapping: false }));
+    const child = this.data.child.id;
+    api.pick(child, ++this.skip).then((p) => { if (child === app.globalData.childId) this.show(p, true); }).catch(F.toast).then(() => this.setData({ swapping: false }));
   },
   example() { wx.navigateTo({ url: '/pages/result/result?id=demo' }); },
 
   next() {
-    const list = this.data.list;
-    api.homeworks(app.globalData.childId, list[list.length - 1].id)
-      .then((rows) => this.setData({ list: list.concat(rows.map(view)), more: rows.length === PAGE })).catch(F.toast);
+    const list = this.data.list, child = app.globalData.childId, last = list[list.length - 1].id;
+    api.homeworks(child, last)
+      .then((rows) => { const now = this.data.list; if (child === app.globalData.childId && now.length && now[now.length - 1].id === last) this.setData({ list: now.concat(rows.map(view)), more: rows.length === PAGE }); }).catch(F.toast);
   },
   camera() { app.shoot('camera'); },
   album() { app.shoot('album'); },
@@ -85,7 +92,7 @@ Page({
     if (key === app.globalData.childId) return;
     app.setChild(key);
     this.skip = 0;
-    this.setData({ list: [], loading: true, paper: 'blank' });
+    this.setData({ list: [], loading: true, paper: 'blank', pick: {}, child: app.child() && Object.assign({ gradeName: F.gradeName(app.child().grade) }, app.child()) });
     this.load();
   },
   onShareAppMessage() { return { title: '作业拍一张，红笔帮你批', path: '/pages/home/home', imageUrl: '/images/share.jpg' }; }
@@ -98,7 +105,10 @@ function view(r) {
   else if (r.failed >= r.pages) state = 'failed';
   else if (todo > 0) state = '';
   else if (r.looking > 0) state = 'looking'; // 第一遍都对，先别说「全对」
+  else if (r.failed > 0) state = 'part'; // 有的页没批成，也不能说「全对」
   else if (all) state = 'settled';
   else if (r.essays > 0) state = 'essay'; // 有作文点评就提示去看，别被「全对」盖住
+  else if (!c.correct) state = 'none';
+  else if (r.unlooked > 0) state = 'once';
   return { id: r.id, title: F.math(r.title), subject: r.subject || '', bad: r.failed, pages: r.pages, when: F.when(r.createdAt), image: api.fileUrl(r.image), todo, state };
 }

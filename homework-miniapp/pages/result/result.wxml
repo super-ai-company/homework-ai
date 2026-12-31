@@ -11,6 +11,8 @@
     <block wx:elif="{{essayOnly}}"><view class="grow"><view class="h2">作文批好了</view><view class="sub">{{n.wrong ? '圈出 ' + n.wrong + ' 处错字和病句，点评在照片下面' : '没有发现错字和病句，点评在照片下面'}}</view></view><pen-number wx:if="{{n.wrong}}" value="{{n.wrong}}" size="{{96}}" underline="{{true}}" /></block>
     <block wx:elif="{{todo.length && done === todo.length}}"><view class="grow"><view class="perfect">都弄懂了</view><view class="sub">这页要看的 {{todo.length}} 处，一处不剩</view></view><pen-number value="{{n.correct + todo.length}}" size="{{110}}" underline="{{true}}" /></block>
     <block wx:elif="{{!todo.length && page.look === 'doing'}}"><view class="grow"><view class="h2">第一遍都对</view><view class="sub">正在再细看一遍，看完告诉你</view></view><pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /></block>
+    <block wx:elif="{{!todo.length && !n.correct}}"><view class="grow"><view class="h2">这页没有批改记号</view><view class="sub">漏批的地方，点「批错了？改一下」可以补上</view></view></block>
+    <block wx:elif="{{!todo.length && page.look === 'failed'}}"><view class="grow"><view class="h2">第一遍都对</view><view class="sub">没细看成，请自己核一下</view></view><pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /></block>
     <block wx:elif="{{!todo.length}}"><view class="grow"><view class="perfect">全对</view><view class="sub">{{n.correct}} 处都写对了，夸夸{{childName}}</view></view><pen-number value="{{n.correct}}" size="{{110}}" underline="{{true}}" /></block>
     <block wx:else>
       <pen-number value="{{n.correct}}" size="{{96}}" underline="{{true}}" /><text class="unit">处对</text>

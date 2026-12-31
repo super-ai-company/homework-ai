@@ -7,7 +7,6 @@ Page({
   onLoad(q) {
     const me = app.globalData.me, c = q.id && me && me.children.find((x) => x.id === +q.id);
     if (c) this.setData({ id: c.id, name: c.name, grade: c.grade, agreed: true });
-    else if (me && me.children.length) this.setData({ agreed: true }); // 已经同意过
     this.setData({ then: q.then || '' });
     wx.setNavigationBarTitle({ title: c ? '孩子信息' : '添加孩子' });
     this.check();

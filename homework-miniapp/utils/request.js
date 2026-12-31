@@ -8,7 +8,9 @@ function traceId() {
   for (let i = 0; i < 12; i++) s += Math.floor(Math.random() * 16).toString(16);
   return s;
 }
+/** 只有试用版要：正式版用微信登录，口令是空的，不生成也不发送设备号 */
 function devId() {
+  if (!config.trialKey) return '';
   let id = wx.getStorageSync('hw_dev_id');
   if (!id) { id = traceId() + traceId(); wx.setStorageSync('hw_dev_id', id); }
   return config.trialKey + '-' + id;

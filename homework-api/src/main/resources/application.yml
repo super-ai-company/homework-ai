@@ -28,6 +28,8 @@ homework:
   file-secret: ${HOMEWORK_FILE_SECRET:}
   daily-pages: ${HOMEWORK_DAILY_PAGES:30}
   worker-threads: ${HOMEWORK_WORKER_THREADS:3}
+  # 隔多久清一次没删成的、没人用的照片（毫秒）
+  sweep-ms: ${HOMEWORK_SWEEP_MS:3600000}
   image-keep-days: ${HOMEWORK_IMAGE_KEEP_DAYS:180}
   ai:
     base-url: ${HOMEWORK_AI_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode/v1}

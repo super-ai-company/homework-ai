@@ -84,7 +84,7 @@ public class Exports {
 
     private byte[] drawSheet(long childId, String subject) {
         var kid = db.must("孩子", "SELECT name FROM hw_child WHERE id=?", childId);
-        var rows = db.list("SELECT k.subject,i.stem,i.student,i.answer,i.steps,i.knowledge,i.x0,i.y0,i.x1,i.y1,p.image_key FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id "
+        var rows = db.list("SELECT k.subject,i.stem,i.student,i.answer,i.steps,i.knowledge,i.x0,i.y0,i.x1,i.y1,i.page_id,p.image_key FROM hw_mistake k JOIN hw_item i ON i.id=k.item_id JOIN hw_page p ON p.id=i.page_id "
                 + "WHERE k.child_id=? AND k.mastered=0 AND i.kind='' AND (?='' OR k.subject=?) ORDER BY k.subject,k.id DESC LIMIT " + MAX_MISTAKES, childId, subject, subject);
         if (rows.isEmpty()) throw ApiException.bad("EMPTY", "没有要打印的错题");
         Paper paper = new Paper(Db.s(kid.get("name")) + "的错题重练", "共 " + rows.size() + " 题　" + LocalDate.now().getMonthValue() + "月" + LocalDate.now().getDayOfMonth() + "日　用时 ____ 分钟");
@@ -93,7 +93,7 @@ public class Exports {
         paper.next("答案", "先做完再对答案");
         n = 0;
         for (var r : rows) {
-            String a = ++n + ". " + Db.s(r.get("answer")), last = lastStep(r.get("steps"));
+            String a = ++n + ". " + (Db.s(r.get("answer")).isEmpty() ? "先自己做，做完拍一张来批" : Db.s(r.get("answer"))), last = lastStep(r.get("steps"));
             paper.text(a, 30, Pen.INK, 0);
             if (!last.isEmpty() && !last.contains(Db.s(r.get("answer")))) paper.text(last, 25, Pen.INK2, 44);
             paper.y += 12;
@@ -101,15 +101,23 @@ public class Exports {
         return pdf(paper.done());
     }
 
+    /** 这一页上孩子写过字的地方，印题目时都盖住，连带盖住截进来的别的题 */
+    private List<int[]> written(Object page) {
+        return db.list("SELECT x0,y0,x1,y1 FROM hw_item WHERE page_id=?", page).stream().map(i -> new int[]{Db.i(i.get("x0")), Db.i(i.get("y0")), Db.i(i.get("x1")), Db.i(i.get("y1"))}).toList();
+    }
+
     private void question(Paper p, int no, Map<String, Object> r) {
         String stem = Db.s(r.get("stem"));
         // 要看图、看表格的题，文字说不清：附原题截图
         BufferedImage cut = null;
-        if (stem.isEmpty() || stem.matches("(?s).*(图|表格|下面|如下|连一连|画一画|填一填|圈|涂).*")) try {
+        // 连线、圈画的作答和题目叠在一起，盖不干净，印出来就露了答案：请孩子看原题
+        boolean drawn = stem.matches("(?s).*(连一连|连线|圈一圈|圈出|画一画|画出|涂一涂|涂色).*");
+        if (!drawn && (stem.isEmpty() || stem.matches("(?s).*(图|表格|下面|如下|填一填|圈|涂|画).*"))) try {
             Images.Strip s = new Images.Strip(0, Math.max(0, Db.i(r.get("y0")) - 70), 1000, Math.min(1000, Db.i(r.get("y1")) + 20));
-            cut = ImageIO.read(new ByteArrayInputStream(images.strip(Db.s(r.get("imageKey")), s)));
+            cut = ImageIO.read(new ByteArrayInputStream(images.cut(Db.s(r.get("imageKey")), s, written(r.get("pageId")))));
         } catch (IOException | ApiException e) { /* 照片过期就只印文字 */ }
         int pic = cut == null ? 0 : Math.min(420, cut.getHeight() * (W - 2 * M) / cut.getWidth());
+        if (drawn) stem += "（这道要看图，请翻到原来的作业做）";
         int room = stem.length() <= 16 ? 90 : stem.length() <= 40 ? 170 : 260;
         p.need(p.height(no + ". " + stem, 34, 0) + 40 + pic + room);
         p.text(no + ". " + stem, 34, Pen.INK, 0);

@@ -32,6 +32,10 @@ public class Homeworks {
     public static final int MAX_PAGES = 6;
     private static final int MAX_CHILDREN = 5;
     private static final int DAILY_EXTRAS = 60;
+    /** 试用环境一天的总页数，按几个人的额度算 */
+    private static final int TRIAL_USERS = 10;
+    /** 家长说写错了，可照片上读不到孩子写的字：不给答案，请家长填上再讲 */
+    private static final String NO_WORK = "照片上没看到孩子写的内容，先不给答案。确实写了的，点「批错了？改一下」把孩子写的填上，马上讲。";
     private static final int MAX_LIST = 200;
     private static final double PAPER_RATIO = 0.26;
     /** 第一遍批的序号在 700 以下；细看补的从 700 起，家长补的从 1000 起。一页最多补 40 处 */
@@ -118,20 +122,63 @@ public class Homeworks {
 
     public void deleteChild(long uid, long id) {
         child(uid, id);
-        List<String> keys = keys("SELECT p.image_key FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE h.child_id=?", id);
-        db.update("DELETE FROM hw_child WHERE id=? AND user_id=?", id, uid);
-        keys.forEach(images::delete);
+        remove(() -> db.update("DELETE FROM hw_child WHERE id=? AND user_id=?", id, uid), "SELECT p.image_key FROM hw_page p JOIN hw_homework h ON h.id=p.homework_id WHERE h.child_id=? FOR UPDATE", id);
     }
 
     /** 注销：用户名下所有记录随外键级联删除，照片一起删。 */
     public void deleteAccount(long uid) {
-        List<String> keys = keys("SELECT image_key FROM hw_page WHERE user_id=?", uid);
-        db.update("DELETE FROM hw_user WHERE id=?", uid);
-        keys.forEach(images::delete);
+        remove(() -> {
+            var u = db.one("SELECT open_id FROM hw_user WHERE id=? FOR UPDATE", uid);
+            if (u == null) return;
+            // 今天用掉的额度留一份只有摘要的，免得注销再来就能重新用；第二天清掉
+            db.update("INSERT INTO hw_usage_left(who,day,pages,extras,uploads) SELECT ?,day,pages,extras,uploads FROM hw_usage WHERE user_id=? AND day=? ON DUPLICATE KEY UPDATE pages=VALUES(pages),extras=VALUES(extras),uploads=VALUES(uploads)",
+                    images.digest(Db.s(u.get("openId"))), uid, LocalDate.now().toString());
+            db.update("DELETE FROM hw_user WHERE id=?", uid);
+        }, "SELECT image_key FROM hw_page WHERE user_id=? FOR UPDATE", uid);
+    }
+
+    /** 删记录和「这些照片要删」一起记下，再去删文件：文件没删成，定时清理会接着删。 */
+    private void remove(Runnable rows, String photos, Object... args) {
+        List<String> keys = db.tx(() -> {
+            List<String> k = db.list(photos, args).stream().map(r -> Db.s(r.get("imageKey"))).toList();
+            for (String key : k) db.update("INSERT IGNORE INTO hw_trash(image_key) VALUES (?)", key);
+            rows.run();
+            return k;
+        });
+        keys.forEach(this::purge);
+    }
+
+    /** 不再用的一张照片（重传、转正后的旧图，没用上的新图） */
+    void discard(String key) {
+        db.update("INSERT IGNORE INTO hw_trash(image_key) VALUES (?)", key);
+        purge(key);
+    }
+
+    private void purge(String key) { if (images.delete(key)) db.update("DELETE FROM hw_trash WHERE image_key=?", key); }
+
+    /** 定时清理：上次没删成的再删；没有任何作业在用的照片（存到一半断电、删作业时刚好传上来的）也删掉。 */
+    void sweepPhotos() {
+        for (var r : db.list("SELECT image_key FROM hw_trash ORDER BY created_at LIMIT 2000")) purge(Db.s(r.get("imageKey")));
+        List<String> orphans = new ArrayList<>();
+        long[] seen = {0};
+        images.eachOld(keys -> {
+            seen[0] += keys.size();
+            for (int i = 0; i < keys.size(); i += 500) {
+                List<String> part = keys.subList(i, Math.min(keys.size(), i + 500));
+                Set<String> used = new java.util.HashSet<>(db.list("SELECT image_key FROM hw_page WHERE image_key IN (" + String.join(",", Collections.nCopies(part.size(), "?")) + ")", part.toArray()).stream().map(r -> Db.s(r.get("imageKey"))).toList());
+                part.stream().filter(k -> !used.contains(k)).forEach(orphans::add);
+            }
+        });
+        if (orphans.isEmpty()) return;
+        if (orphans.size() > 50 && orphans.size() * 2L > seen[0]) { // 多半是连错库或刚恢复了旧备份，不能照着删
+            log.error("没人用的照片太多，先不删，请人看一下 {}/{}", orphans.size(), seen[0]);
+            return;
+        }
+        orphans.forEach(this::discard);
+        log.info("清掉没人用的照片 {} 张", orphans.size());
     }
 
     private Map<String, Object> child(long uid, long id) { return db.must("孩子", "SELECT * FROM hw_child WHERE id=? AND user_id=?", id, uid); }
-    private List<String> keys(String sql, Object... a) { return db.list(sql, a).stream().map(r -> Db.s(r.get("imageKey"))).toList(); }
 
     // ------------------------------------------------------------ 作业
 
@@ -141,22 +188,22 @@ public class Homeworks {
         return Map.of("id", db.insert("INSERT INTO hw_homework(user_id,child_id,grade) VALUES (?,?,?)", uid, childId, Db.i(c.get("grade"))));
     }
 
-    public Map<String, Object> addPage(long uid, long hid, int pageNo, byte[] raw) {
+    public Map<String, Object> addPage(long uid, long hid, int pageNo, org.springframework.core.io.InputStreamSource raw) {
         var h = homework(uid, hid);
         if (Db.b(h.get("submitted"))) throw ApiException.bad("SUBMITTED", "这次作业已经提交了");
         if (pageNo < 1 || pageNo > MAX_PAGES) throw ApiException.bad("PAGE_INVALID", "一次最多 " + MAX_PAGES + " 页");
-        // 没提交的草稿也占地方：一天最多传额度的两倍
-        if (db.count("SELECT COUNT(*) FROM hw_page WHERE user_id=? AND created_at>=CURDATE()", uid) >= props.dailyPages * 2L) throw new ApiException(429, "QUOTA", "今天传的照片太多了，明天再来吧");
+        // 传了就算，重传、删草稿都不退：解码和存盘已经花掉了。留到额度的三倍，断网重传、换几张够用
+        if (!spend(uid, "uploads", 1, props.dailyPages * 3)) throw new ApiException(429, "QUOTA", "今天传的照片太多了，明天再来吧");
         var s = images.save(raw);
         var old = db.one("SELECT image_key FROM hw_page WHERE homework_id=? AND page_no=?", hid, pageNo);
         try { // 断网重传同一页时覆盖
             db.update("INSERT INTO hw_page(homework_id,user_id,page_no,image_key,width,height) VALUES (?,?,?,?,?,?) "
                     + "ON DUPLICATE KEY UPDATE image_key=VALUES(image_key),width=VALUES(width),height=VALUES(height)", hid, uid, pageNo, s.key(), s.width(), s.height());
         } catch (RuntimeException e) {
-            images.delete(s.key());
+            discard(s.key());
             throw e;
         }
-        if (old != null) images.delete(Db.s(old.get("imageKey")));
+        if (old != null) discard(Db.s(old.get("imageKey")));
         return Map.of("pageNo", pageNo);
     }
 
@@ -166,11 +213,23 @@ public class Homeworks {
         if (Db.b(h.get("submitted"))) return; // 重复点提交不重复扣额度
         int n = (int) db.count("SELECT COUNT(*) FROM hw_page WHERE homework_id=?", hid);
         if (n == 0) throw ApiException.bad("NO_PAGE", "还没有照片");
-        String day = LocalDate.now().toString();
-        db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE pages=pages", uid, day);
-        if (db.update("UPDATE hw_usage SET pages=pages+? WHERE user_id=? AND day=? AND pages+?<=?", n, uid, day, n, props.dailyPages) == 0) throw quota();
+        if (!props.wechatConfigured() && trialPages() + n > props.dailyPages * TRIAL_USERS) throw new ApiException(429, "QUOTA", "今天试用的人太多了，明天再来吧");
+        if (!spend(uid, "pages", n, props.dailyPages)) throw quota();
         db.update("UPDATE hw_homework SET submitted=1 WHERE id=?", hid);
         db.update("UPDATE hw_page SET status='pending' WHERE homework_id=?", hid);
+    }
+
+    /** 试用账号换个设备号就是新的，管不住单个人，所以另设一个合计上限 */
+    private long trialPages() {
+        String day = LocalDate.now().toString();
+        return db.count("SELECT (SELECT COALESCE(SUM(pages),0) FROM hw_usage WHERE day=?)+(SELECT COALESCE(SUM(pages),0) FROM hw_usage_left WHERE day=?)", day, day);
+    }
+
+    /** 当天用量加 n，超过上限就不加。what 只传固定的列名。 */
+    private boolean spend(long uid, String what, int n, int max) {
+        String day = LocalDate.now().toString();
+        db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE day=day", uid, day);
+        return db.update("UPDATE hw_usage SET " + what + "=" + what + "+? WHERE user_id=? AND day=? AND " + what + "+?<=?", n, uid, day, n, max) == 1;
     }
 
     private int usedPages(long uid) {
@@ -183,7 +242,7 @@ public class Homeworks {
         var rows = db.list("SELECT h.id,h.title,h.created_at,"
                 + "GROUP_CONCAT(DISTINCT NULLIF(NULLIF(p.subject,'其他'),'') ORDER BY p.page_no SEPARATOR '、') subject,"
                 + "COUNT(DISTINCT p.id) pages,"
-                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.recheck IN (1,2)) looking, SUM(p.status='failed') failed, SUM(p.review IS NOT NULL) essays, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
+                + "SUM(p.status IN ('pending','grading')) waiting, SUM(p.recheck IN (1,2)) looking, SUM(p.recheck=4) unlooked, SUM(p.status='failed') failed, SUM(p.review IS NOT NULL) essays, MIN(CASE WHEN p.page_no=1 THEN p.image_key END) image_key "
                 + "FROM hw_homework h JOIN hw_page p ON p.homework_id=h.id WHERE h.user_id=? AND h.child_id=? AND h.submitted=1 AND h.id<? GROUP BY h.id ORDER BY h.id DESC LIMIT ?",
                 uid, childId, before <= 0 ? Long.MAX_VALUE : before, rows(limit));
         var counts = counts(rows.stream().map(r -> r.get("id")).toList());
@@ -216,7 +275,7 @@ public class Homeworks {
         for (String k : List.of("id", "childId", "grade", "title", "createdAt")) m.put(k, h.get(k));
         m.put("counts", counts(List.of(hid)).get(hid));
         var pages = db.list("SELECT id,page_no,image_key,width,height,status,explained,error_code,review,recheck,found FROM hw_page WHERE homework_id=? ORDER BY page_no", hid);
-        var items = db.list("SELECT i.id,i.page_id,i.kind,i.seq,i.no,i.stem,i.student,i.answer,i.verdict,i.x0,i.y0,i.x1,i.y1,i.note,i.cause,i.hint,i.knowledge,i.user_fixed,i.ai_verdict='none' own," + DONE + " done "
+        var items = db.list("SELECT i.id,i.page_id,i.kind,i.seq,i.no,i.stem,i.student,i.answer,i.verdict,i.x0,i.y0,i.x1,i.y1,i.note,i.cause,i.hint,i.knowledge,i.user_fixed,i.seen_blank,i.ai_verdict='none' own," + DONE + " done "
                 + "FROM hw_item i LEFT JOIN hw_mistake k ON k.item_id=i.id WHERE i.homework_id=? ORDER BY i.page_id,i.seq", hid);
         for (var i : items) {
             i.put("done", Db.b(i.get("done")));
@@ -229,9 +288,7 @@ public class Homeworks {
             int look = Db.i(p.remove("recheck"));
             p.put("look", look == 0 ? "" : look < 3 ? "doing" : look == 3 ? "done" : "failed"); // 先快批，再细看一遍
             boolean settled = "done".equals(p.get("status"));
-            p.put("items", inOrder(items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).toList()).stream().map(Homeworks::hideBlankAnswer)
-                    // 复核没做完之前，有疑问的只说「核对中」，不先冤枉孩子
-                    .peek(i -> { if (!settled && !"correct".equals(i.get("verdict")) && !Db.b(i.get("userFixed"))) { i.put("verdict", "checking"); i.put("answer", ""); } }).toList());
+            p.put("items", inOrder(items.stream().filter(i -> i.get("pageId").equals(p.get("id"))).toList()).stream().map(i -> guard(i, settled)).toList());
         }
         m.put("pages", pages);
         return m;
@@ -248,15 +305,25 @@ public class Homeworks {
         return out;
     }
 
-    /** 没写的题不给答案：我们批改作业，不代写作业。 */
-    private static Map<String, Object> hideBlankAnswer(Map<String, Object> i) {
-        if ("blank".equals(i.get("verdict"))) {
+    /**
+     * 题目交给家长之前都过这一道，整页和单题一个规矩：
+     * 复核没做完之前，有疑问的只说「核对中」，不先冤枉孩子；没写的、有一遍看到是没写的，都不给答案——我们批改作业，不代写作业。
+     */
+    private static Map<String, Object> guard(Map<String, Object> i, boolean settled) {
+        boolean mine = Db.b(i.get("userFixed")), checking = !settled && !mine && !"correct".equals(i.get("verdict"));
+        boolean seenBlank = Db.b(i.remove("seenBlank")) && "unsure".equals(i.get("verdict"));
+        if (checking) {
+            i.put("verdict", "checking");
+            i.put("hint", "");
+        }
+        if (checking || seenBlank || "blank".equals(i.get("verdict"))) {
             i.put("answer", "");
             i.put("note", "");
             i.put("cause", "");
             i.put("steps", List.of());
-            if (Db.b(i.get("userFixed"))) i.put("student", ""); // 机器读到过字，家长说没写
+            if (mine) i.put("student", ""); // 机器读到过字，家长说没写
         }
+        i.put("closed", seenBlank); // 拿不准写没写，不给答案，也不能再要讲解
         return i;
     }
 
@@ -269,9 +336,7 @@ public class Homeworks {
 
     public void delete(long uid, long hid) {
         homework(uid, hid);
-        List<String> keys = keys("SELECT image_key FROM hw_page WHERE homework_id=?", hid);
-        db.update("DELETE FROM hw_homework WHERE id=? AND user_id=?", hid, uid);
-        keys.forEach(images::delete);
+        remove(() -> db.update("DELETE FROM hw_homework WHERE id=? AND user_id=?", hid, uid), "SELECT image_key FROM hw_page WHERE homework_id=? FOR UPDATE", hid);
     }
 
     private Map<String, Object> homework(long uid, long id) { return db.must("作业", "SELECT * FROM hw_homework WHERE id=? AND user_id=?", id, uid); }
@@ -287,7 +352,9 @@ public class Homeworks {
         var r = itemRow(uid, id);
         r.put("steps", steps(r.get("steps")));
         images.putStrip(r);
-        r.put("explaining", "explaining".equals(r.remove("pageStatus")) || writing.contains(id));
+        String page = Db.s(r.remove("pageStatus"));
+        boolean settled = !Set.of("pending", "grading", "explaining").contains(page);
+        r.put("explaining", !settled || writing.contains(id));
         r.put("own", "none".equals(r.get("aiVerdict")));
         for (String k : List.of("pageExplained", "userId", "aiStudent", "aiAnswer")) r.remove(k);
         var k = db.one("SELECT id,mastered FROM hw_mistake WHERE item_id=?", id);
@@ -299,7 +366,7 @@ public class Homeworks {
         });
         r.remove("settled");
         r.put("practices", db.list("SELECT id,stem,answer,steps,result FROM hw_practice WHERE item_id=? ORDER BY id", id).stream().peek(p -> p.put("steps", steps(p.get("steps")))).toList());
-        return hideBlankAnswer(r);
+        return guard(r, settled);
     }
 
     /** 点评没写完之前库里是空对象，对外当作没有 */
@@ -359,6 +426,7 @@ public class Homeworks {
     @Transactional
     public boolean fix(long uid, long id, String verdict, String student, String answer) {
         if (verdict == null || !Set.of("correct", "wrong", "blank", "skip").contains(verdict)) throw ApiException.bad("VERDICT_INVALID", "请选择对、错或没写");
+        db.must("题目", "SELECT id FROM hw_item WHERE id=? AND user_id=? FOR UPDATE", id, uid); // 和后台写讲解的排个先后
         var r = itemRow(uid, id);
         String now = Db.s(r.get("verdict")), ai = Db.s(r.get("aiVerdict")), s0 = Db.s(r.get("student")), a0 = Db.s(r.get("answer"));
         if (verdict.equals("skip") && ai.equals("none")) {
@@ -466,14 +534,15 @@ public class Homeworks {
         Grader.Item it = toItem(r);
         var f = grader.fixed(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), it, Db.num(r.get("pageId")), 85);
         var e = f.say();
-        boolean blank = it.verdict().equals("blank");
+        boolean blank = it.verdict().equals("blank"), noWork = !blank && it.student().isEmpty() && e.student().isEmpty();
+        if (noWork) e = new Grader.Explain(e.seq(), "", e.verdict(), "", "没有作答", e.knowledge(), NO_WORK, e.hint(), List.of());
         if (blank ? e.hint().isEmpty() : e.cause().isEmpty()) throw new AiException("empty");
         String stem = or(it.stem(), f.stem());
-        var exact = blank || !it.answer().isEmpty() ? null : Arithmetic.value(stem); // 纯算式的答案以程序算的为准
+        var exact = blank || noWork || !it.answer().isEmpty() ? null : Arithmetic.value(stem); // 纯算式的答案以程序算的为准
         int[] b = "none".equals(r.get("aiVerdict")) && near(it.box(), f.box()) ? f.box() : it.box(); // 手指点得粗，圈要贴着字
         try {
             boolean used = db.update("UPDATE hw_item SET no=?,stem=?,student=?,answer=?,x0=?,y0=?,x1=?,y1=?,error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=? AND verdict=? AND student=? AND answer=?",
-                    or(it.no(), f.no()), stem, or(it.student(), e.student()), or(it.answer(), exact != null ? exact.toString() : e.answer()), b[0], b[1], b[2], b[3], f.agree() ? e.errorType() : "请再核对",
+                    or(it.no(), f.no()), stem, or(it.student(), e.student()), or(it.answer(), exact != null ? exact.toString() : e.answer()), b[0], b[1], b[2], b[3], f.agree() || noWork ? e.errorType() : "请再核对",
                     e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), id, it.verdict(), it.student(), it.answer()) == 1;
             if (used) db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), id);
             return used;
@@ -504,15 +573,20 @@ public class Homeworks {
             }
             return item(uid, id); // 后台正在写的，页面会接着等
         }
-        if (!Db.s(r.get("cause")).isEmpty()) return item(uid, id);
+        boolean seenBlank = Db.b(r.get("seenBlank"));
+        if (!Db.s(r.get("cause")).isEmpty() || seenBlank && !Db.s(r.get("hint")).isEmpty()) return item(uid, id);
         useExtra(uid);
         try {
             var out = grader.explain(images.read(Db.s(r.get("imageKey"))), Db.i(r.get("grade")), Db.s(r.get("subject")), List.of(toItem(r)), Db.num(r.get("pageId")), 70, false);
             if (out.isEmpty()) throw new AiException("empty");
             Grader.Explain e = out.get(0);
             // 当时没复核成的先标了「请看一眼」，补讲解时一起定下来
-            applyExplain(id, e, e.verdict());
-            if (e.verdict().equals("wrong")) { r.put("knowledge", e.knowledge()); addMistake(r); }
+            String v = seenBlank ? Grader.merge("blank", e.verdict()) : e.verdict();
+            r.put("knowledge", e.knowledge());
+            db.tx(() -> { // 等讲解的这会儿家长自己定了，就听家长的，这一版不要
+                if (applyExplain(id, e, "unsure", v) && v.equals("wrong")) addMistake(r);
+                return null;
+            });
         } catch (AiException e) {
             throw busy();
         }
@@ -524,12 +598,16 @@ public class Homeworks {
                 new int[]{Db.i(r.get("x0")), Db.i(r.get("y0")), Db.i(r.get("x1")), Db.i(r.get("y1"))}, Db.s(r.get("note")), Db.s(r.get("kind")));
     }
 
-    void applyExplain(long itemId, Grader.Explain e, String verdict) {
+    /** 只在这处还是 now、家长也没动过时才写。
+     * @return 写上了没有 */
+    boolean applyExplain(long itemId, Grader.Explain e, String now, String verdict) {
         String student = verdict.equals("blank") ? "" : e.student();
         try {
-            db.update("UPDATE hw_item SET verdict=IF(user_fixed=1,verdict,?),ai_verdict=IF(user_fixed=1,ai_verdict,?),student=IF(?='' OR ai_student IS NOT NULL,student,?),answer=IF(?='' OR ai_answer IS NOT NULL,answer,?),error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=?",
-                    verdict, verdict, student, student, e.answer(), e.answer(), e.errorType(), e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), itemId);
-            db.update("UPDATE hw_mistake SET knowledge=? WHERE item_id=?", e.knowledge(), itemId);
+            if (db.update("UPDATE hw_item SET verdict=?,ai_verdict=?,student=IF(?='',student,?),answer=IF(?='',answer,?),error_type=?,knowledge=?,cause=?,hint=?,steps=? WHERE id=? AND verdict=? AND user_fixed=0",
+                    verdict, verdict, student, student, e.answer(), e.answer(), e.errorType(), e.knowledge(), e.cause(), e.hint(), mapper.writeValueAsString(e.steps()), itemId, now) == 0) return false;
+            // 没写的、有一遍看到是没写的：库里也不留答案
+            db.update("UPDATE hw_item SET answer='',cause='',steps='[]' WHERE id=? AND (verdict='blank' OR verdict='unsure' AND seen_blank=1)", itemId);
+            return true;
         } catch (com.fasterxml.jackson.core.JsonProcessingException x) {
             throw new IllegalStateException(x);
         }
@@ -567,9 +645,7 @@ public class Homeworks {
     }
 
     private void useExtra(long uid) {
-        String day = LocalDate.now().toString();
-        db.update("INSERT INTO hw_usage(user_id,day) VALUES (?,?) ON DUPLICATE KEY UPDATE extras=extras", uid, day);
-        if (db.update("UPDATE hw_usage SET extras=extras+1 WHERE user_id=? AND day=? AND extras<?", uid, day, DAILY_EXTRAS) == 0)
+        if (!spend(uid, "extras", 1, DAILY_EXTRAS))
             throw new ApiException(429, "QUOTA", "今天用得够多了，明天继续");
     }
     private static ApiException busy() { return new ApiException(503, "AI_BUSY", "老师正忙，请过一会儿再试"); }

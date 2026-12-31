@@ -131,10 +131,34 @@ public class Grader {
             answer = String.valueOf(Arithmetic.value(stem));
         } else if (!essay && verdict.equals("correct") && Arithmetic.slip(student)) verdict = "unsure"; // 过程里有等式算不通：可能是读错字，交给复核再看
         if (verdict.equals("correct") && answer.isEmpty()) answer = student;
+        if (verdict.equals("blank")) answer = ""; // 没写的题，答案不往下传
         return new Item(seq, text(n, "no", 40), stem, student, answer, verdict, box, text(n, "note", 500), essay ? "essay" : "");
     }
 
+    /** 模型偶尔漏答几道：漏的再单独问一次。还漏的不在返回里，由调用方当成没核实。一道只留第一个回答。 */
     public List<Explain> explain(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, int timeoutSeconds, boolean careful) {
+        Map<Integer, Item> left = new LinkedHashMap<>();
+        for (Item i : items) left.put(i.seq(), i);
+        List<Explain> out = new ArrayList<>();
+        for (int turn = 0; turn < 2 && !left.isEmpty(); turn++) for (Explain e : ask(jpeg, grade, subject, left.values(), pageId, timeoutSeconds, careful)) {
+            Item i = left.remove(e.seq());
+            if (i != null) out.add(recount(i, e));
+        }
+        return out;
+    }
+
+    /** 纯算式再用程序核一遍复核的话：孩子写的、答案都以程序算的为准。答案说错了，照着它写的讲解也不能要。 */
+    static Explain recount(Item i, Explain e) {
+        var exact = i.kind().equals("essay") ? null : Arithmetic.value(i.stem());
+        if (exact == null || e.verdict().equals("blank")) return e;
+        Boolean right = Arithmetic.check(i.stem(), e.student());
+        String v = Boolean.TRUE.equals(right) ? "correct" : Boolean.FALSE.equals(right) && e.verdict().equals("correct") ? "unsure" : e.verdict();
+        boolean slip = Boolean.FALSE.equals(Arithmetic.check(i.stem(), e.answer())), flip = !v.equals(e.verdict());
+        if (!slip && !flip) return e;
+        return new Explain(e.seq(), e.student(), v, exact.toString(), e.errorType(), e.knowledge(), "", e.hint(), List.of());
+    }
+
+    private List<Explain> ask(byte[] jpeg, int grade, String subject, Collection<Item> items, Long pageId, int timeoutSeconds, boolean careful) {
         try {
             List<Map<String, Object>> in = new ArrayList<>();
             for (Item i : items) {
